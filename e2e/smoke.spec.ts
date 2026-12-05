@@ -11,7 +11,7 @@ async function readProbe(page: import('@playwright/test').Page): Promise<ProbeVi
   return page.evaluate(() => {
     const snap = window.__static?.snapshot();
     if (!snap) throw new Error('Game hook not ready');
-    return { tick: snap.tick, x: snap.probe.position.x, z: snap.probe.position.z, speed: snap.probe.speed };
+    return { tick: snap.tick, x: snap.vehicle.position.x, z: snap.vehicle.position.z, speed: snap.vehicle.speed };
   });
 }
 
@@ -31,7 +31,7 @@ test('the game loads, renders a Night and responds to driving input', async ({ p
 
   const before = await readProbe(page);
   await page.keyboard.down('KeyW');
-  await page.waitForFunction(() => (window.__static?.snapshot().probe.speed ?? 0) > 5);
+  await page.waitForFunction(() => (window.__static?.snapshot().vehicle.speed ?? 0) > 5);
   await page.keyboard.up('KeyW');
   const after = await readProbe(page);
 

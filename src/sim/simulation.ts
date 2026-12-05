@@ -1,8 +1,15 @@
 import type { Incident } from './incident';
 import { sanitizeInput, type PlayerInput } from './input';
-import type { ProbeState } from './probe';
+import { testGroundLayout, type Spawn, type WorldLayout } from './layout';
+import { assertPhysicsLoaded, initPhysics } from './physics';
 import { assertValidSave, type Save } from './save';
+import type { VehicleState } from './vehicle';
 import { createWorld, elapsedSeconds, nightProgress, stepWorld, type WorldState } from './world';
+
+/** Load everything the simulation needs (the physics engine). Await once before createSimulation(). */
+export async function initSimulation(): Promise<void> {
+  await initPhysics();
+}
 
 /** What the presentation layer (and tests) may read about the world after a tick. */
 export interface Snapshot {
@@ -11,7 +18,8 @@ export interface Snapshot {
   readonly elapsedSeconds: number;
   /** 0 at dusk, 1 at dawn. */
   readonly nightProgress: number;
-  readonly probe: ProbeState;
+  /** The vehicle the Protagonist is driving. */
+  readonly vehicle: VehicleState;
 }
 
 /** What a finished Night hands back: the save for the next Night and every Incident not yet drained. */
@@ -23,6 +31,10 @@ export interface NightResult {
 export interface SimulationOptions {
   readonly seed: number;
   readonly save: Save;
+  /** The static world to build. Defaults to the test ground until Brine Key exists (ticket 03). */
+  readonly layout?: WorldLayout;
+  /** Where the Protagonist starts. Defaults to a seeded spawn. Mainly for tests. */
+  readonly spawn?: Spawn;
 }
 
 /**
@@ -41,6 +53,11 @@ export interface Simulation {
    * so nothing from the final ticks is lost. Only snapshot() may be called afterwards.
    */
   endNight(): NightResult;
+  /**
+   * Release the physics engine's memory without finishing the Night (e.g. a test or bot run that is
+   * abandoned). Safe to call more than once, and after endNight(). Only snapshot() works afterwards.
+   */
+  dispose(): void;
 }
 
 function deepFreeze<T>(value: T): T {
@@ -57,28 +74,36 @@ function toSnapshot(world: WorldState): Snapshot {
     night: world.night,
     elapsedSeconds: elapsedSeconds(world),
     nightProgress: nightProgress(world),
-    probe: world.probe,
+    vehicle: world.vehicle,
   });
 }
 
-export function createSimulation({ seed, save }: SimulationOptions): Simulation {
+export function createSimulation({ seed, save, layout, spawn }: SimulationOptions): Simulation {
+  assertPhysicsLoaded();
   if (!Number.isFinite(seed)) throw new Error(`Invalid seed: ${String(seed)}`);
   assertValidSave(save);
   // Defensive copy: the caller may mutate their object after handing it over.
   const startingSave: Save = Object.freeze({ ...save });
 
-  let world = createWorld(seed, startingSave.night);
+  const created = createWorld(seed, startingSave.night, layout ?? testGroundLayout(), spawn);
+  const scene = created.scene;
+  let world = created.state;
   let current = toSnapshot(world);
   let ended = false;
 
   const assertRunning = (): void => {
     if (ended) throw new Error('This Night has ended; start a new simulation.');
   };
+  const release = (): void => {
+    if (ended) return;
+    ended = true;
+    scene.world.free();
+  };
 
   return {
     tick(input) {
       assertRunning();
-      world = stepWorld(world, sanitizeInput(input));
+      world = stepWorld(world, scene, sanitizeInput(input));
       current = toSnapshot(world);
     },
     snapshot() {
@@ -94,10 +119,13 @@ export function createSimulation({ seed, save }: SimulationOptions): Simulation 
       assertRunning();
       const incidents = deepFreeze([...world.pendingIncidents]);
       world = { ...world, pendingIncidents: [] };
-      ended = true;
+      release();
       const nextSave: Save = { ...startingSave, night: startingSave.night + 1 };
       assertValidSave(nextSave);
       return deepFreeze({ save: nextSave, incidents });
+    },
+    dispose() {
+      release();
     },
   };
 }

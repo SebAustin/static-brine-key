@@ -4,9 +4,17 @@
 
 Static is a stylised low-poly 3D browser game built for the [Ultimate AI Game Hackathon](https://starfieldlabs.ai/ai-hackathons/ultimate-ai-game-hackathon). You play Rosa "Static" Quintero, a former late-night radio DJ with five Nights to repay a debt. Witnesses describe your car and clothes to the police, and the pirate station The Undertow narrates what you actually did.
 
-**▶ Play: https://static-brine-key.vercel.app** (desktop browser; drive with W A S D)
+**▶ Play: https://static-brine-key.vercel.app** (desktop browser)
 
-> **Status:** early build (ticket 01, Skeleton Night). A placeholder vehicle drives on a test ground while the Night clock runs.
+> **Status:** early build (ticket 02, arcade driving). A placeholder hatchback drives and drifts on a proving ground while the Night clock runs.
+
+| Action | Keyboard | Gamepad |
+|---|---|---|
+| Accelerate | W / ↑ | Right trigger |
+| Brake / reverse | S / ↓ | Left trigger |
+| Steer | A D / ← → | Left stick |
+| Handbrake (drift) | Space | A or right bumper |
+| Interact | E | Y |
 
 ## Play locally
 
@@ -17,7 +25,7 @@ pnpm install
 pnpm dev
 ```
 
-Open the printed URL. Drive with **W A S D** or the arrow keys. Add `?seed=123` to the URL for a repeatable Night.
+Open the printed URL. Add `?seed=123` to the URL for a repeatable Night.
 
 ## Scripts
 
@@ -29,12 +37,13 @@ Open the printed URL. Drive with **W A S D** or the arrow keys. Add `?seed=123` 
 | `pnpm test:coverage` | Unit tests with coverage of the simulation core (80% minimum) |
 | `pnpm test:e2e` | Browser smoke tests (Playwright) against the production build |
 | `pnpm check` | Everything above, as CI runs it |
+| `pnpm handling` | Print the hatchback's acceleration, braking and drift numbers, for tuning |
 
 ## Architecture
 
 The game is split in two (see [ADR-0005](docs/adr/0005-simulation-core-separate-from-presentation.md)):
 
-- **Simulation core** (`src/sim`): pure TypeScript, with a fixed 60 Hz timestep and seeded randomness. It has no DOM or three.js. Each tick is a pure function `(world, input) → world`. A dedicated TypeScript config with no DOM types and an architecture test enforce the boundary.
+- **Simulation core** (`src/sim`): TypeScript with a fixed 60 Hz timestep and seeded randomness. It has no DOM or three.js. Gameplay state is immutable and each tick produces a new one. Physics is [Rapier](https://rapier.rs)'s deterministic build, giving bit-identical results on every platform. Rapier's world is the one mutable object, owned by the facade and copied into immutable state after every tick. Cars use Rapier's raycast vehicle with our own arcade layer on top: engine taper to top speed, steering that softens with speed, brake-to-reverse, and a handbrake that drops rear grip for drifts. A dedicated TypeScript config with no DOM types and an architecture test enforce the boundary.
 - **Presentation** (`src/render`, `src/ui`, `src/input`, `src/app`): three.js rendering, HUD and input. It reads immutable snapshots and blends between the last two ticks, so motion is smooth at any frame rate.
 
 Everything the game does goes through the **simulation facade**: start a Night from a seed and save, `tick(input)`, `snapshot()`, `drainIncidents()`, `endNight()`. Tests use the same facade, so a seed plus an input sequence always reproduces the same Night.
@@ -47,7 +56,7 @@ This table grows as the build progresses. The hackathon requires it.
 
 | Tool / model | What it did |
 |---|---|
-| Claude Code (Claude Opus 5.5) | Design interview, glossary, ADRs, spec and tickets; wrote the simulation core, renderer, tests and CI for ticket 01 |
+| Claude Code (Claude Opus 5.5) | Design interview, glossary, ADRs, spec and tickets. Wrote the simulation core, renderer, tests and CI (ticket 01), and the arcade vehicle model, gamepad input and chase camera (ticket 02). Tuned handling against a scripted handling report |
 
 ## Licence
 

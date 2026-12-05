@@ -1,8 +1,9 @@
 import './styles.css';
 import { advanceClock } from './app/fixed-step';
+import { combineInputs, readConnectedGamepads } from './input/gamepad';
 import { createKeyboardInput } from './input/keyboard';
 import { createWorldView } from './render/scene';
-import { createSimulation, newSave, type Snapshot } from './sim';
+import { createSimulation, initSimulation, newSave, testGroundLayout, type Snapshot } from './sim';
 import { createHud } from './ui/hud';
 
 declare global {
@@ -26,13 +27,15 @@ function showFatal(error: unknown): void {
     'Static hit a problem and stopped. Please reload the page, or try a recent desktop Chrome, Firefox or Safari.';
 }
 
-function start(): void {
+async function start(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#game');
   const hudRoot = document.querySelector<HTMLElement>('#hud');
   if (!canvas || !hudRoot) throw new Error('Page markup is missing #game or #hud');
 
-  const sim = createSimulation({ seed: readSeed(), save: newSave() });
-  const view = createWorldView(canvas);
+  await initSimulation();
+  const layout = testGroundLayout();
+  const sim = createSimulation({ seed: readSeed(), save: newSave(), layout });
+  const view = createWorldView(canvas, layout);
   const hud = createHud(hudRoot);
   const keyboard = createKeyboardInput(window);
 
@@ -57,24 +60,23 @@ function start(): void {
   };
 
   const runFrame = (now: number): void => {
-    const step = advanceClock(accumulator, (now - lastTime) / 1000);
+    const frameSeconds = (now - lastTime) / 1000;
+    const step = advanceClock(accumulator, frameSeconds);
     lastTime = now;
     accumulator = step.accumulator;
 
+    // Devices are polled once per frame; every catch-up tick in this frame uses the same input.
+    const input = combineInputs([keyboard.read(), readConnectedGamepads(navigator)]);
     for (let i = 0; i < step.ticks; i++) {
       previous = sim.snapshot();
-      sim.tick(keyboard.read());
+      sim.tick(input);
     }
 
     const current = sim.snapshot();
-    view.render(previous, current, step.alpha);
+    view.render(previous, current, step.alpha, frameSeconds);
     hud.update(current);
   };
   requestAnimationFrame(frame);
 }
 
-try {
-  start();
-} catch (error) {
-  showFatal(error);
-}
+start().catch(showFatal);

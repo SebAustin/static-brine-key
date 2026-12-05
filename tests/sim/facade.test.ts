@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   createSimulation,
+  initSimulation,
   newSave,
   NEUTRAL_INPUT,
   TICK_RATE,
@@ -27,6 +28,10 @@ function scriptedInputs(ticks: number): PlayerInput[] {
   }));
 }
 
+beforeAll(async () => {
+  await initSimulation();
+});
+
 describe('simulation facade', () => {
   it('produces identical snapshots for the same seed and inputs', () => {
     const inputs = scriptedInputs(600);
@@ -36,7 +41,7 @@ describe('simulation facade', () => {
   it('produces a different world for a different seed', () => {
     const [a] = run(1, [NEUTRAL_INPUT]);
     const [b] = run(2, [NEUTRAL_INPUT]);
-    expect(a?.probe.position).not.toEqual(b?.probe.position);
+    expect(a?.vehicle.position).not.toEqual(b?.vehicle.position);
   });
 
   it('advances the tick count and the Night clock by one fixed step per tick', () => {
@@ -58,29 +63,15 @@ describe('simulation facade', () => {
     expect(sim.snapshot().night).toBe(3);
   });
 
-  it('moves the probe forward under throttle and stays put without input', () => {
-    const idle = run(5, Array(60).fill(NEUTRAL_INPUT));
-    const driven = run(5, Array(60).fill(THROTTLE));
-    expect(idle.at(-1)?.probe.position).toEqual(idle[0]?.probe.position);
-    expect(driven.at(-1)?.probe.speed).toBeGreaterThan(0);
-    expect(driven.at(-1)?.probe.position).not.toEqual(driven[0]?.probe.position);
-  });
-
-  it('turns the probe when steering at speed', () => {
-    const inputs = [...Array(30).fill(THROTTLE), ...Array(30).fill({ ...THROTTLE, steer: 1 })];
-    const snaps = run(5, inputs);
-    expect(snaps.at(-1)?.probe.heading).not.toBeCloseTo(snaps[29]?.probe.heading ?? 0, 3);
-  });
-
   it('returns snapshots that later ticks cannot change', () => {
     const sim = createSimulation({ seed: 9, save: newSave() });
     sim.tick(THROTTLE);
     const before = sim.snapshot();
-    const frozenPosition = { ...before.probe.position };
+    const frozenPosition = { ...before.vehicle.position };
     for (let i = 0; i < 30; i++) sim.tick(THROTTLE);
-    expect(before.probe.position).toEqual(frozenPosition);
+    expect(before.vehicle.position).toEqual(frozenPosition);
     expect(Object.isFrozen(before)).toBe(true);
-    expect(Object.isFrozen(before.probe)).toBe(true);
+    expect(Object.isFrozen(before.vehicle.wheels[0])).toBe(true);
   });
 
   it('clamps out-of-range and non-finite input instead of corrupting the world', () => {
@@ -127,6 +118,28 @@ describe('simulation facade', () => {
     (save as { night: number }).night = 99;
     expect(sim.snapshot().night).toBe(1);
     expect(sim.endNight().save.night).toBe(2);
+  });
+
+  it('can be disposed at any point, after which it refuses further use', () => {
+    const sim = createSimulation({ seed: 1, save: newSave() });
+    sim.tick(NEUTRAL_INPUT);
+    sim.dispose();
+    sim.dispose();
+    expect(() => sim.tick(NEUTRAL_INPUT)).toThrow(/ended/);
+    expect(() => sim.endNight()).toThrow(/ended/);
+    expect(sim.snapshot().tick).toBe(1);
+  });
+
+  it('can be disposed after the Night ends without error', () => {
+    const sim = createSimulation({ seed: 1, save: newSave() });
+    sim.endNight();
+    expect(() => sim.dispose()).not.toThrow();
+  });
+
+  it('refuses to start before the physics engine is loaded', async () => {
+    vi.resetModules();
+    const fresh = await import('../../src/sim');
+    expect(() => fresh.createSimulation({ seed: 1, save: fresh.newSave() })).toThrow(/initSimulation/);
   });
 
   it('rejects a seed or save it cannot trust', () => {

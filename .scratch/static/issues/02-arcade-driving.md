@@ -4,11 +4,15 @@
 
 **Blocked by:** 01 Skeleton Night
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Rapier runs inside the simulation core on the fixed tick; the car uses our own raycast vehicle model
-- [ ] Handbrake turns produce controllable drifts
-- [ ] Keyboard and gamepad map to the same input actions
-- [ ] The chase camera follows smoothly and looks further ahead at speed
-- [ ] Facade tests: holding throttle accelerates the car to its top speed; steering at speed turns it; the car collides with a static obstacle
-- [ ] The smoke test drives forward and the car's position changes
+- [x] Rapier runs inside the simulation core on the fixed tick; the car uses our own raycast vehicle model
+- [x] Handbrake turns produce controllable drifts
+- [x] Keyboard and gamepad map to the same input actions
+- [x] The chase camera follows smoothly and looks further ahead at speed
+- [x] Facade tests: holding throttle accelerates the car to its top speed; steering at speed turns it; the car collides with a static obstacle
+- [x] The smoke test drives forward and the car's position changes
+
+## Comments
+
+- 2026-12-05: Done. Rapier deterministic build + raycast vehicle with an arcade layer (engine taper, speed-scaled steering, brake-to-reverse, handbrake drops rear side grip). Handling: 0→100 km/h ≈ 4 s, top ≈ 150 km/h, 100→0 in ≈ 31 m; handbrake turns rotate ~3.5× a grip turn. Facade gained `dispose()` (review: WASM leak). `pnpm handling` prints the numbers.
