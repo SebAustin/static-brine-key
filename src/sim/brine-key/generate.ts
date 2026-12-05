@@ -1,4 +1,4 @@
-import type { Obstacle, Rect, Road, WorldLayout } from '../layout';
+import type { Obstacle, ParkingSpot, Rect, Road, WorldLayout } from '../layout';
 import { nextRandom } from '../rng';
 import {
   BLOCK_STYLES,
@@ -21,6 +21,13 @@ const SEA_WALL = { height: 1.2, thickness: 1 };
 const RAIL = { height: 0.9, thickness: 0.4 };
 const PERIMETER = { height: 3, thickness: 2 };
 const SHED = { width: 7, depth: 9, height: 3.2, wall: 0.4 };
+/** Parking uses its own random stream so adding cars never moves a building. */
+const PARKING_SEED = 0x9a4c1d;
+const PARKING_STEP = 85;
+const PARKING_KEEP = 0.55;
+const KERB_INSET = 1.3;
+const JUNCTION_CLEARANCE = 10;
+const SPAWN_CLEARANCE = 25;
 
 type Random = () => number;
 
@@ -165,6 +172,44 @@ function fillArea(area: Rect, style: BlockStyle, random: Random, placed: Rect[])
   return out;
 }
 
+function distanceToRoadLine(x: number, z: number, road: Road): number {
+  return roadToRectDistance(road, { minX: x, maxX: x, minZ: z, maxZ: z });
+}
+
+/**
+ * Civilian cars parked at the kerb along straight roads, alternating sides, away from junctions,
+ * spawn points and each other. Bridges stay clear.
+ */
+function parkingSpots(roads: readonly Road[]): ParkingSpot[] {
+  const random = createRandom(PARKING_SEED);
+  return roads
+    .filter((road) => road.surface !== 'bridge')
+    .filter((road) => road.from.x === road.to.x || road.from.z === road.to.z)
+    .flatMap((road, roadIndex) => {
+      const dx = road.to.x - road.from.x;
+      const dz = road.to.z - road.from.z;
+      const length = Math.sqrt(dx * dx + dz * dz);
+      const [ux, uz] = [dx / length, dz / length];
+      const heading = Math.atan2(ux, uz);
+      const spots: ParkingSpot[] = [];
+      for (let along = PARKING_STEP / 2; along < length - 10; along += PARKING_STEP) {
+        const keep = random() < PARKING_KEEP;
+        const side = (roadIndex + Math.round(along / PARKING_STEP)) % 2 === 0 ? 1 : -1;
+        if (!keep) continue;
+        const inset = road.width / 2 - KERB_INSET;
+        const x = road.from.x + ux * along + -uz * inset * side;
+        const z = road.from.z + uz * along + ux * inset * side;
+        const nearJunction = roads.some(
+          (other) => other !== road && distanceToRoadLine(x, z, other) < other.width / 2 + JUNCTION_CLEARANCE,
+        );
+        const nearSpawn = SPAWN_POINTS.some((p) => (p.position.x - x) ** 2 + (p.position.z - z) ** 2 < SPAWN_CLEARANCE ** 2);
+        if (nearJunction || nearSpawn) continue;
+        spots.push({ spawn: { position: { x, z }, heading } });
+      }
+      return spots;
+    });
+}
+
 /** Generate Brine Key from its description. Pure and deterministic; prefer the cached brineKey(). */
 export function generateBrineKey(): WorldLayout {
   assertBridgesAxisAligned(ROADS);
@@ -180,6 +225,7 @@ export function generateBrineKey(): WorldLayout {
     water: WATER,
     districts: DISTRICT_AREAS,
     spawnPoints: SPAWN_POINTS,
+    parkingSpots: parkingSpots(ROADS),
     obstacles: [...perimeterWalls(), ...waterWalls(WATER, ROADS), ...sheds.flatMap((s) => s.walls), ...blocks],
   };
 }

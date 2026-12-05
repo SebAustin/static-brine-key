@@ -41,7 +41,7 @@ describe('simulation facade', () => {
   it('produces a different world for a different seed', () => {
     const [a] = run(1, [NEUTRAL_INPUT]);
     const [b] = run(2, [NEUTRAL_INPUT]);
-    expect(a?.vehicle.position).not.toEqual(b?.vehicle.position);
+    expect(a?.protagonist.position).not.toEqual(b?.protagonist.position);
   });
 
   it('advances the tick count and the Night clock by one fixed step per tick', () => {
@@ -67,11 +67,11 @@ describe('simulation facade', () => {
     const sim = createSimulation({ seed: 9, save: newSave() });
     sim.tick(THROTTLE);
     const before = sim.snapshot();
-    const frozenPosition = { ...before.vehicle.position };
+    const frozenPosition = { ...before.protagonist.position };
     for (let i = 0; i < 30; i++) sim.tick(THROTTLE);
-    expect(before.vehicle.position).toEqual(frozenPosition);
+    expect(before.protagonist.position).toEqual(frozenPosition);
     expect(Object.isFrozen(before)).toBe(true);
-    expect(Object.isFrozen(before.vehicle.wheels[0])).toBe(true);
+    expect(Object.isFrozen(before.vehicles[0]?.wheels[0])).toBe(true);
   });
 
   it('clamps out-of-range and non-finite input instead of corrupting the world', () => {

@@ -11,7 +11,7 @@ async function readProbe(page: import('@playwright/test').Page): Promise<ProbeVi
   return page.evaluate(() => {
     const snap = window.__static?.snapshot();
     if (!snap) throw new Error('Game hook not ready');
-    return { tick: snap.tick, x: snap.vehicle.position.x, z: snap.vehicle.position.z, speed: snap.vehicle.speed };
+    return { tick: snap.tick, x: snap.protagonist.position.x, z: snap.protagonist.position.z, speed: snap.vehicle?.speed ?? 0 };
   });
 }
 
@@ -33,7 +33,7 @@ test('the game loads, renders a Night and responds to driving input', async ({ p
 
   const before = await readProbe(page);
   await page.keyboard.down('KeyW');
-  await page.waitForFunction(() => (window.__static?.snapshot().vehicle.speed ?? 0) > 5);
+  await page.waitForFunction(() => (window.__static?.snapshot().vehicle?.speed ?? 0) > 5);
   await page.keyboard.up('KeyW');
   const after = await readProbe(page);
 
@@ -53,4 +53,16 @@ test('the full map opens with M and closes with Escape', async ({ page }) => {
   await page.screenshot({ path: 'test-results/full-map.png' });
   await page.keyboard.press('Escape');
   await expect(map).toBeHidden();
+});
+
+test('she can get out on foot and back into her car', async ({ page }) => {
+  await page.goto('/?seed=1');
+  await page.waitForFunction(() => (window.__static?.snapshot().tick ?? 0) > 60);
+  await page.keyboard.press('KeyE');
+  await page.waitForFunction(() => window.__static?.snapshot().protagonist.mode === 'on-foot');
+  await expect(page.locator('[data-hud="prompt"]')).toHaveText('E · Get in');
+  await page.screenshot({ path: 'test-results/on-foot.png' });
+  await page.keyboard.press('KeyE');
+  await page.waitForFunction(() => window.__static?.snapshot().protagonist.mode === 'driving');
+  await expect(page.locator('[data-hud="prompt"]')).toBeHidden();
 });

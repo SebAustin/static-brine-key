@@ -1,6 +1,7 @@
 import type { Snapshot } from '../sim';
 import { districtLabel } from './map-projection';
 import { nightClockLabel } from './night-clock';
+import { interactionPrompt } from './prompt';
 
 export interface Hud {
   update(snapshot: Snapshot): void;
@@ -11,17 +12,22 @@ export function createHud(root: HTMLElement): Hud {
   const clock = root.querySelector<HTMLElement>('[data-hud="clock"]');
   const speed = root.querySelector<HTMLElement>('[data-hud="speed"]');
   const district = root.querySelector<HTMLElement>('[data-hud="district"]');
-  if (!night || !clock || !speed || !district) throw new Error('HUD markup is missing an element');
+  const prompt = root.querySelector<HTMLElement>('[data-hud="prompt"]');
+  if (!night || !clock || !speed || !district || !prompt) throw new Error('HUD markup is missing an element');
 
   let lastText = '';
   return {
     update(snapshot) {
-      const text = `${snapshot.night}|${nightClockLabel(snapshot.nightProgress)}|${Math.round(Math.abs(snapshot.vehicle.speed) * 3.6)}|${snapshot.district}`;
+      const kmh = snapshot.vehicle ? `${Math.round(Math.abs(snapshot.vehicle.speed) * 3.6)} km/h` : '';
+      const hint = interactionPrompt(snapshot.interaction, snapshot.vehicles);
+      const text = `${snapshot.night}|${nightClockLabel(snapshot.nightProgress)}|${kmh}|${snapshot.district}|${hint}`;
       if (text === lastText) return;
       lastText = text;
       night.textContent = `Night ${snapshot.night}`;
       clock.textContent = nightClockLabel(snapshot.nightProgress);
-      speed.textContent = `${Math.round(Math.abs(snapshot.vehicle.speed) * 3.6)} km/h`;
+      speed.textContent = kmh;
+      prompt.textContent = hint;
+      prompt.hidden = hint === '';
       district.textContent = districtLabel(snapshot.district);
     },
   };

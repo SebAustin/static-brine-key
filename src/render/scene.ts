@@ -9,12 +9,16 @@ import {
   WebGLRenderer,
 } from 'three';
 import { headingOf, VEHICLE_SPECS, type Snapshot, type WorldLayout } from '../sim';
-import { createCarModel } from './car-model';
+import { createCarModel, type CarModel } from './car-model';
+import { createProtagonistModel } from './protagonist-model';
 import { chaseTarget, dampFactor } from './chase-camera';
 import { createIslandView } from './island-view';
 import { skyColour } from './palette';
 
 const CAMERA_FOLLOW_RATE = 7;
+/** Vehicles further than this from the camera's subject are hidden and not updated. */
+const DRAW_DISTANCE = 260;
+const ON_FOOT_FRAMING = { distance: 4.2, height: 1.9 } as const;
 const CAMERA_FOV_RATE = 3;
 
 export interface WorldView {
@@ -41,9 +45,10 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout):
 
   scene.add(createIslandView(layout));
 
-  const spec = VEHICLE_SPECS.hatchback;
-  const car = createCarModel(spec);
-  scene.add(car.root);
+  const cars = new Map<number, CarModel>();
+  const rosa = createProtagonistModel();
+  scene.add(rosa.root);
+  let time = 0;
 
   // A near plane of 0.5 m (not 0.1) gives the depth buffer far more precision at distance.
   const camera = new PerspectiveCamera(62, 1, 0.5, 1200);
@@ -55,14 +60,37 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout):
 
   return {
     render(previous, current, alpha, frameSeconds) {
-      car.update(previous.vehicle, current.vehicle, alpha);
-
-      const goal = chaseTarget({
-        position: car.root.position,
-        heading: headingOf(car.root.quaternion),
-        speed: current.vehicle.speed,
-        topSpeed: spec.topSpeed,
+      time += frameSeconds;
+      const subject = current.protagonist.position;
+      current.vehicles.forEach((vehicle) => {
+        let model = cars.get(vehicle.id);
+        if (!model) {
+          model = createCarModel(vehicle);
+          cars.set(vehicle.id, model);
+          scene.add(model.root);
+        }
+        const near = Math.hypot(vehicle.position.x - subject.x, vehicle.position.z - subject.z) < DRAW_DISTANCE;
+        model.root.visible = near;
+        if (near) model.update(previous.vehicles[vehicle.id] ?? vehicle, vehicle, alpha, time);
       });
+      rosa.update(previous.protagonist, current.protagonist, alpha);
+
+      const driving = current.vehicle;
+      const drivenModel = driving ? cars.get(driving.id) : undefined;
+      const goal = drivenModel
+        ? chaseTarget({
+            position: drivenModel.root.position,
+            heading: headingOf(drivenModel.root.quaternion),
+            speed: driving!.speed,
+            topSpeed: VEHICLE_SPECS[driving!.type].topSpeed,
+          })
+        : chaseTarget({
+            position: { ...rosa.root.position, y: rosa.root.position.y + 0.9 },
+            heading: rosa.root.rotation.y,
+            speed: 0,
+            topSpeed: 1,
+            ...ON_FOOT_FRAMING,
+          });
       goalEye.set(goal.eye.x, goal.eye.y, goal.eye.z);
       goalLook.set(goal.lookAt.x, goal.lookAt.y, goal.lookAt.z);
       if (placed) {

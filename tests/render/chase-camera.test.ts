@@ -30,6 +30,13 @@ describe('chase camera', () => {
     expect(reversing.lookAt.z).toBeCloseTo(parked.lookAt.z, 5);
   });
 
+  it('can frame a closer shot, for a figure on foot', () => {
+    const car = chaseTarget({ ...atOrigin, speed: 0, topSpeed: 40 });
+    const onFoot = chaseTarget({ ...atOrigin, speed: 0, topSpeed: 40, distance: 4, height: 1.8 });
+    expect(onFoot.eye.z).toBeGreaterThan(car.eye.z);
+    expect(onFoot.eye.y).toBeLessThan(car.eye.y);
+  });
+
   it('smooths the same amount per second at any frame rate', () => {
     const oneBigStep = dampFactor(8, 1 / 30);
     const twoSmallSteps = 1 - (1 - dampFactor(8, 1 / 60)) ** 2;

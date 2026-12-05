@@ -11,6 +11,9 @@ export interface ChaseInput {
   /** Signed forward speed, m/s. */
   readonly speed: number;
   readonly topSpeed: number;
+  /** Framing; defaults suit a car. The camera comes in closer for Rosa on foot. */
+  readonly distance?: number;
+  readonly height?: number;
 }
 
 export interface ChaseTarget {
@@ -26,12 +29,19 @@ const BASE_FOV = 62;
 const MAX_EXTRA_FOV = 14;
 
 /** Where the chase camera wants to be for a given car pose. Pure: the renderer smooths toward it. */
-export function chaseTarget({ position, heading, speed, topSpeed }: ChaseInput): ChaseTarget {
+export function chaseTarget({
+  position,
+  heading,
+  speed,
+  topSpeed,
+  distance = DISTANCE,
+  height = HEIGHT,
+}: ChaseInput): ChaseTarget {
   const forward = { x: Math.sin(heading), z: Math.cos(heading) };
   const pace = Math.min(1, Math.max(0, speed) / topSpeed);
   const lookAhead = 2 + pace * MAX_LOOK_AHEAD;
   return {
-    eye: { x: position.x - forward.x * DISTANCE, y: position.y + HEIGHT, z: position.z - forward.z * DISTANCE },
+    eye: { x: position.x - forward.x * distance, y: position.y + height, z: position.z - forward.z * distance },
     lookAt: { x: position.x + forward.x * lookAhead, y: position.y + 0.8, z: position.z + forward.z * lookAhead },
     fov: BASE_FOV + pace * MAX_EXTRA_FOV,
   };

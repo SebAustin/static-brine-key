@@ -2,7 +2,7 @@ import type { PlayerInput } from './input';
 import { approach, clamp, dot, rotate, yawQuat, type Quat, type Vec3 } from './math';
 import { RAPIER } from './physics';
 import type { Spawn } from './layout';
-import type { VehicleSpec } from './vehicle-spec';
+import type { VehicleColour, VehicleSpec, VehicleType } from './vehicle-spec';
 
 export interface WheelState {
   /** Current suspension length, for drawing the wheel at the right height. */
@@ -14,8 +14,26 @@ export interface WheelState {
   readonly inContact: boolean;
 }
 
+/** Whose vehicle it is: the Protagonist's own car, or anyone else's. */
+export type VehicleOwner = 'protagonist' | 'civilian';
+
+/** The fixed facts about a vehicle, as a Witness would describe it. */
+export interface VehicleIdentity {
+  readonly id: number;
+  readonly type: VehicleType;
+  readonly colour: VehicleColour;
+  readonly owner: VehicleOwner;
+}
+
 /** What the rest of the game may know about a vehicle after a tick. */
-export interface VehicleState {
+export interface VehicleState extends VehicleIdentity {
+  /** True once the Protagonist has taken this (civilian) vehicle this Night. */
+  readonly taken: boolean;
+  /** 0 (pristine) to 1 (wrecked). */
+  readonly damage: number;
+  /** A wrecked vehicle's engine no longer drives it. */
+  readonly stalled: boolean;
+  readonly velocity: Vec3;
   readonly position: Vec3;
   readonly rotation: Quat;
   /** Signed forward speed in m/s: negative when reversing. */
@@ -30,6 +48,7 @@ export interface VehicleState {
 
 /** The mutable physics handles for one vehicle. Owned and stepped only by the simulation facade. */
 export interface VehicleBody {
+  readonly id: number;
   readonly spec: VehicleSpec;
   readonly body: RAPIER.RigidBody;
   readonly controller: RAPIER.DynamicRayCastVehicleController;
@@ -47,12 +66,20 @@ const ROLLING_RESISTANCE = 0.4;
 const FORWARD: Vec3 = { x: 0, y: 0, z: 1 };
 const RIGHT: Vec3 = { x: 1, y: 0, z: 0 };
 
-export function createVehicleBody(world: RAPIER.World, spec: VehicleSpec, spawn: Spawn): VehicleBody {
+export function createVehicleBody(world: RAPIER.World, id: number, spec: VehicleSpec, spawn: Spawn): VehicleBody {
   const { halfExtents: h } = spec;
   const rideHeight = spec.wheelRadius + spec.suspensionRestLength + h.y;
   const q = yawQuat(spawn.heading);
+  // Arcade stability: mass is set explicitly with the centre of mass at the floor of the chassis,
+  // so light, tall vehicles (the scooter) don't wheelie or roll under hard acceleration.
+  const inertia = {
+    x: (spec.mass / 12) * (4 * h.y * h.y + 4 * h.z * h.z),
+    y: (spec.mass / 12) * (4 * h.x * h.x + 4 * h.z * h.z),
+    z: (spec.mass / 12) * (4 * h.x * h.x + 4 * h.y * h.y),
+  };
   const body = world.createRigidBody(
     RAPIER.RigidBodyDesc.dynamic()
+      .setAdditionalMassProperties(spec.mass, { x: 0, y: -h.y, z: 0 }, inertia, { x: 0, y: 0, z: 0, w: 1 })
       // Spawn slightly above ride height and let it drop: on tick 0 the wheels cannot yet see the ground.
       .setTranslation(spawn.position.x, rideHeight + 0.2, spawn.position.z)
       .setRotation(q)
@@ -60,11 +87,7 @@ export function createVehicleBody(world: RAPIER.World, spec: VehicleSpec, spawn:
       .setAngularDamping(0.6)
       .setLinearDamping(0.05),
   );
-  const volume = 8 * h.x * h.y * h.z;
-  world.createCollider(
-    RAPIER.ColliderDesc.cuboid(h.x, h.y, h.z).setDensity(spec.mass / volume).setFriction(0.3).setRestitution(0.1),
-    body,
-  );
+  world.createCollider(RAPIER.ColliderDesc.cuboid(h.x, h.y, h.z).setDensity(0).setFriction(0.3).setRestitution(0.1), body);
 
   const controller = world.createVehicleController(body);
   // Chassis space: +y up, +z forward. (Rapier names this setter `setIndexForwardAxis`.)
@@ -80,7 +103,7 @@ export function createVehicleBody(world: RAPIER.World, spec: VehicleSpec, spawn:
     controller.setWheelFrictionSlip(i, i < 2 ? spec.frontGrip : spec.rearGrip);
   });
 
-  return { spec, body, controller };
+  return { id, spec, body, controller };
 }
 
 /**
@@ -104,6 +127,11 @@ export function wheelMountPoints(spec: VehicleSpec): readonly Vec3[] {
 function forwardSpeed(vehicle: VehicleBody): number {
   return dot(vehicle.body.linvel(), rotate(vehicle.body.rotation(), FORWARD));
 }
+
+/** A damaged engine pulls less; a wrecked one not at all. */
+const DAMAGED_ENGINE_LOSS = 0.4;
+/** Fraction of full braking applied to a stalled vehicle's wheels. */
+const STALLED_DRAG = 0.3;
 
 function engineForce(spec: VehicleSpec, input: PlayerInput, speed: number): number {
   if (input.throttle > 0) {
@@ -129,9 +157,16 @@ function brakeForce(spec: VehicleSpec, input: PlayerInput, speed: number): numbe
  * Apply one tick of driver input to the vehicle's wheels (the arcade layer on top of Rapier's
  * raycast vehicle). Returns the new smoothed steering value, which the caller keeps in state.
  */
-export function driveVehicle(vehicle: VehicleBody, input: PlayerInput, steer: number, dt: number): number {
+export function driveVehicle(
+  vehicle: VehicleBody,
+  input: PlayerInput,
+  steer: number,
+  damage: number,
+  dt: number,
+): number {
   const { spec, controller } = vehicle;
   const speed = forwardSpeed(vehicle);
+  const power = damage >= 1 ? 0 : 1 - DAMAGED_ENGINE_LOSS * damage;
 
   const nextSteer = approach(steer, input.steer, (spec.steerRate / spec.maxSteer) * dt);
   const speedFactor = 1 - (1 - spec.highSpeedSteer) * clamp(Math.abs(speed) / spec.topSpeed, 0, 1);
@@ -139,8 +174,9 @@ export function driveVehicle(vehicle: VehicleBody, input: PlayerInput, steer: nu
   const wheelAngle = -nextSteer * spec.maxSteer * speedFactor;
   FRONT.forEach((i) => controller.setWheelSteering(i, wheelAngle));
 
-  const drive = engineForce(spec, input, speed);
-  const brake = brakeForce(spec, input, speed);
+  const drive = engineForce(spec, input, speed) * power;
+  // A dead engine drags the car to a halt instead of letting it coast forever.
+  const brake = power === 0 ? Math.max(brakeForce(spec, input, speed), spec.brakeForce * STALLED_DRAG) : brakeForce(spec, input, speed);
   REAR.forEach((i) => {
     controller.setWheelEngineForce(i, input.handbrake ? 0 : drive);
     controller.setWheelBrake(i, input.handbrake ? spec.handbrakeForce : brake);
@@ -152,7 +188,31 @@ export function driveVehicle(vehicle: VehicleBody, input: PlayerInput, steer: nu
   return nextSteer;
 }
 
-export function readVehicle(vehicle: VehicleBody, steer: number): VehicleState {
+/** A vehicle nobody is driving: wheels straight, parking brake on. */
+export function parkVehicle(vehicle: VehicleBody, steer: number, dt: number): number {
+  const { spec, controller } = vehicle;
+  // A parked car at rest is asleep in Rapier and costs nothing; it wakes when something hits it.
+  if (vehicle.body.isSleeping()) return steer;
+  const nextSteer = approach(steer, 0, (spec.steerRate / spec.maxSteer) * dt);
+  FRONT.forEach((i) => controller.setWheelSteering(i, -nextSteer * spec.maxSteer));
+  [...FRONT, ...REAR].forEach((i) => {
+    controller.setWheelEngineForce(i, 0);
+    controller.setWheelBrake(i, spec.handbrakeForce);
+    controller.setWheelSideFrictionStiffness(i, 1);
+  });
+  controller.updateVehicle(dt);
+  return nextSteer;
+}
+
+/** Gameplay facts carried between ticks for one vehicle (physics holds the rest). */
+export interface VehicleRecord extends VehicleIdentity {
+  readonly taken: boolean;
+  readonly damage: number;
+  readonly steer: number;
+}
+
+export function readVehicle(vehicle: VehicleBody, record: VehicleRecord): VehicleState {
+  const { steer } = record;
   const { body, controller } = vehicle;
   const t = body.translation();
   const r = body.rotation();
@@ -168,6 +228,14 @@ export function readVehicle(vehicle: VehicleBody, steer: number): VehicleState {
     }),
   );
   return {
+    id: record.id,
+    type: record.type,
+    colour: record.colour,
+    owner: record.owner,
+    taken: record.taken,
+    damage: record.damage,
+    stalled: record.damage >= 1,
+    velocity: { x: velocity.x, y: velocity.y, z: velocity.z },
     position: { x: t.x, y: t.y, z: t.z },
     rotation: { x: r.x, y: r.y, z: r.z, w: r.w },
     speed,
@@ -175,4 +243,18 @@ export function readVehicle(vehicle: VehicleBody, steer: number): VehicleState {
     drifting: Math.sqrt(speed * speed + sideSpeed * sideSpeed) > DRIFT_MIN_SPEED && sideSpeed > DRIFT_MIN_SIDE_SPEED,
     wheels,
   };
+}
+
+/** Velocity changes smaller than this per tick are ordinary driving, not impacts. */
+const IMPACT_THRESHOLD = 2.5;
+const DAMAGE_PER_METRE_PER_SECOND = 0.03;
+
+/** Damage after a tick in which velocity changed from `before` to `after`. Deterministic: no event queue. */
+export function accumulateDamage(damage: number, before: Vec3, after: Vec3, spec: VehicleSpec): number {
+  const dx = after.x - before.x;
+  const dy = after.y - before.y;
+  const dz = after.z - before.z;
+  const impact = Math.sqrt(dx * dx + dy * dy + dz * dz) - IMPACT_THRESHOLD;
+  if (impact <= 0) return damage;
+  return Math.min(1, damage + (impact * DAMAGE_PER_METRE_PER_SECOND) / spec.durability);
 }

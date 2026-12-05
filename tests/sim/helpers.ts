@@ -1,5 +1,6 @@
 import {
   createSimulation,
+  headingOf as quatHeading,
   openGroundLayout,
   newSave,
   NEUTRAL_INPUT,
@@ -51,10 +52,49 @@ export function last<T>(items: readonly T[]): T {
   return item;
 }
 
-/** Heading in radians (0 faces +z) from the vehicle's rotation quaternion. */
+/** The vehicle the Protagonist is driving; fails the test if she is on foot. */
+export function driven(snapshot: Snapshot) {
+  if (!snapshot.vehicle) throw new Error(`expected to be driving at tick ${snapshot.tick}`);
+  return snapshot.vehicle;
+}
+
+/** Heading in radians (0 faces +z) of the driven vehicle. */
 export function headingOf(snapshot: Snapshot): number {
-  const { x, y, z, w } = snapshot.vehicle.rotation;
-  return Math.atan2(2 * (w * y + x * z), 1 - 2 * (y * y + x * x));
+  return quatHeading(driven(snapshot).rotation);
+}
+
+/**
+ * Steering input that walks or drives toward a point: turn toward it, move once roughly facing it.
+ * Steer +1 turns right, which lowers the heading.
+ */
+export function inputToward(snapshot: Snapshot, x: number, z: number, speed = 1): PlayerInput {
+  const { position, heading } = snapshot.protagonist;
+  const wanted = Math.atan2(x - position.x, z - position.z);
+  const error = Math.atan2(Math.sin(wanted - heading), Math.cos(wanted - heading));
+  return {
+    ...NEUTRAL_INPUT,
+    steer: Math.max(-1, Math.min(1, -error * 3)),
+    throttle: Math.abs(error) < 0.6 ? speed : 0,
+  };
+}
+
+/** Walk (or drive) toward a point until within `radius`, up to `maxTicks`. Returns the final snapshot. */
+export function goTo(sim: Simulation, x: number, z: number, radius = 1.5, maxTicks = 60 * 30): Snapshot {
+  for (let i = 0; i < maxTicks; i++) {
+    const s = sim.snapshot();
+    if (Math.hypot(s.protagonist.position.x - x, s.protagonist.position.z - z) <= radius) return s;
+    sim.tick(inputToward(s, x, z));
+  }
+  return sim.snapshot();
+}
+
+export const INTERACT: PlayerInput = { ...NEUTRAL_INPUT, interact: true };
+
+/** Press and release interact (it is edge-triggered). */
+export function pressInteract(sim: Simulation): Snapshot {
+  sim.tick(INTERACT);
+  sim.tick(NEUTRAL_INPUT);
+  return sim.snapshot();
 }
 
 export function angleBetween(a: number, b: number): number {
@@ -62,5 +102,8 @@ export function angleBetween(a: number, b: number): number {
 }
 
 export function distance2d(a: Snapshot, b: Snapshot): number {
-  return Math.hypot(a.vehicle.position.x - b.vehicle.position.x, a.vehicle.position.z - b.vehicle.position.z);
+  return Math.hypot(
+    a.protagonist.position.x - b.protagonist.position.x,
+    a.protagonist.position.z - b.protagonist.position.z,
+  );
 }

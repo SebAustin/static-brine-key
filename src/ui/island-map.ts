@@ -1,4 +1,4 @@
-import { headingOf, type District, type Snapshot, type WorldLayout } from '../sim';
+import type { District, Snapshot, WorldLayout } from '../sim';
 import { arrowAngle, districtLabel, mapProjection, type MapProjection } from './map-projection';
 
 const LAND: Record<District, string> = {
@@ -94,12 +94,12 @@ export function createIslandMaps(layout: WorldLayout, minimap: HTMLCanvasElement
   const drawMinimap = (snapshot: Snapshot): void => {
     if (!mini) return;
     const { width: w, height: h } = minimap;
-    const centre = projection.toMap(snapshot.vehicle.position.x, snapshot.vehicle.position.z);
+    const centre = projection.toMap(snapshot.protagonist.position.x, snapshot.protagonist.position.z);
     const radius = MINIMAP_RADIUS_METRES * projection.scale;
     mini.fillStyle = SEA;
     mini.fillRect(0, 0, w, h);
     mini.drawImage(island, centre.x - radius, centre.y - radius, radius * 2, radius * 2, 0, 0, w, h);
-    drawArrow(mini, w / 2, h / 2, headingOf(snapshot.vehicle.rotation), 8);
+    drawArrow(mini, w / 2, h / 2, snapshot.protagonist.heading, 8);
   };
 
   const drawFullMap = (snapshot: Snapshot): void => {
@@ -130,8 +130,8 @@ export function createIslandMaps(layout: WorldLayout, minimap: HTMLCanvasElement
       full.strokeText(label, at.x, at.y);
       full.fillText(label, at.x, at.y);
     });
-    const player = fit.toMap(snapshot.vehicle.position.x, snapshot.vehicle.position.z);
-    drawArrow(full, player.x, player.y, headingOf(snapshot.vehicle.rotation), 10 * dpr);
+    const player = fit.toMap(snapshot.protagonist.position.x, snapshot.protagonist.position.z);
+    drawArrow(full, player.x, player.y, snapshot.protagonist.heading, 10 * dpr);
   };
 
   return {

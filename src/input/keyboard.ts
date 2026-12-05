@@ -18,7 +18,10 @@ export interface KeyboardInput {
 /** Maps held keys onto the device-agnostic PlayerInput. Remapping arrives in ticket 18. */
 export function createKeyboardInput(target: Window): KeyboardInput {
   const held = new Set<string>();
+  /** Keys pressed since the last read, so a tap shorter than a frame is never missed. */
+  const tapped = new Set<string>();
   const anyHeld = (codes: readonly string[]): boolean => codes.some((code) => held.has(code));
+  const anyTapped = (codes: readonly string[]): boolean => codes.some((code) => tapped.has(code));
 
   const onDown = (event: KeyboardEvent): void => {
     // Leave browser and OS shortcuts (Cmd+D, Ctrl+A...) alone. On macOS, keyup is not
@@ -30,6 +33,7 @@ export function createKeyboardInput(target: Window): KeyboardInput {
     if (!GAME_KEYS.has(event.code)) return;
     event.preventDefault();
     held.add(event.code);
+    if (!event.repeat) tapped.add(event.code);
   };
   const onUp = (event: KeyboardEvent): void => {
     held.delete(event.code);
@@ -46,13 +50,15 @@ export function createKeyboardInput(target: Window): KeyboardInput {
 
   return {
     read() {
+      const interact = anyHeld(INTERACT_KEYS) || anyTapped(INTERACT_KEYS);
+      tapped.clear();
       return {
         ...NEUTRAL_INPUT,
         throttle: anyHeld(THROTTLE_KEYS) ? 1 : 0,
         brake: anyHeld(BRAKE_KEYS) ? 1 : 0,
         steer: (anyHeld(RIGHT_KEYS) ? 1 : 0) - (anyHeld(LEFT_KEYS) ? 1 : 0),
         handbrake: anyHeld(HANDBRAKE_KEYS),
-        interact: anyHeld(INTERACT_KEYS),
+        interact,
       };
     },
     dispose() {

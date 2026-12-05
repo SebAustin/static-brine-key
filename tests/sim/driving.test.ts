@@ -5,6 +5,7 @@ import {
   BRAKE,
   disposeSims,
   distance2d,
+  driven,
   headingChange,
   headingOf,
   hold,
@@ -31,24 +32,24 @@ describe('arcade driving', () => {
     const sim = newSim();
     const settled = last(hold(sim, NEUTRAL_INPUT, 2 * SECOND));
     const later = last(hold(sim, NEUTRAL_INPUT, 2 * SECOND));
-    expect(later.vehicle.wheels.every((wheel) => wheel.inContact)).toBe(true);
+    expect(driven(later).wheels.every((wheel) => wheel.inContact)).toBe(true);
     expect(distance2d(settled, later)).toBeLessThan(0.05);
-    expect(Math.abs(later.vehicle.speed)).toBeLessThan(0.1);
+    expect(Math.abs(driven(later).speed)).toBeLessThan(0.1);
   });
 
   it('accelerates under throttle to its top speed and no further', () => {
     const sim = newSim();
     hold(sim, NEUTRAL_INPUT, SECOND);
     const run = hold(sim, THROTTLE, 12 * SECOND);
-    const peak = Math.max(...run.map((s) => s.vehicle.speed));
-    expect(last(run).vehicle.speed).toBeGreaterThan(HATCHBACK.topSpeed * 0.9);
+    const peak = Math.max(...run.map((s) => driven(s).speed));
+    expect(driven(last(run)).speed).toBeGreaterThan(HATCHBACK.topSpeed * 0.9);
     expect(peak).toBeLessThan(HATCHBACK.topSpeed * 1.05);
   });
 
   it('reaches highway speed within a few seconds, so chases start quickly', () => {
     const sim = newSim();
     hold(sim, NEUTRAL_INPUT, SECOND);
-    expect(last(hold(sim, THROTTLE, 4 * SECOND)).vehicle.speed).toBeGreaterThan(20);
+    expect(driven(last(hold(sim, THROTTLE, 4 * SECOND))).speed).toBeGreaterThan(20);
   });
 
   it('turns right on positive steer and left on negative steer, from the driver\'s point of view', () => {
@@ -57,7 +58,7 @@ describe('arcade driving', () => {
       hold(sim, NEUTRAL_INPUT, SECOND);
       const entry = last(hold(sim, THROTTLE, 2 * SECOND));
       const exit = last(hold(sim, { ...THROTTLE, steer }, SECOND));
-      return { change: headingChange(headingOf(entry), headingOf(exit)), x: exit.vehicle.position.x };
+      return { change: headingChange(headingOf(entry), headingOf(exit)), x: driven(exit).position.x };
     };
     // Facing +z with +y up, the driver's right is -x: a right turn lowers the heading.
     const right = turnWith(1);
@@ -82,7 +83,7 @@ describe('arcade driving', () => {
     const fast = last(hold(sim, THROTTLE, 4 * SECOND));
     const braking = hold(sim, BRAKE, 4 * SECOND);
     // Holding brake after stopping reverses, so measure at the moment the car first stops.
-    const stopped = braking.find((s) => Math.abs(s.vehicle.speed) < 0.5);
+    const stopped = braking.find((s) => Math.abs(driven(s).speed) < 0.5);
     expect(stopped).toBeDefined();
     expect(distance2d(fast, stopped!)).toBeLessThan(45);
   });
@@ -90,7 +91,7 @@ describe('arcade driving', () => {
   it('reverses when brake is held from a standstill', () => {
     const sim = newSim();
     hold(sim, NEUTRAL_INPUT, SECOND);
-    expect(last(hold(sim, BRAKE, 2 * SECOND)).vehicle.speed).toBeLessThan(-1);
+    expect(driven(last(hold(sim, BRAKE, 2 * SECOND))).speed).toBeLessThan(-1);
   });
 
   it('drifts on a handbrake turn, rotating faster than a normal turn', () => {
@@ -101,7 +102,7 @@ describe('arcade driving', () => {
       const turn = hold(sim, { ...THROTTLE, steer: 1, handbrake }, Math.round(0.8 * SECOND));
       return {
         yaw: angleBetween(headingOf(entry), headingOf(last(turn))),
-        drifted: turn.some((s) => s.vehicle.drifting),
+        drifted: turn.some((s) => driven(s).drifting),
       };
     };
     const grip = yawAfterTurn(false);
@@ -119,9 +120,9 @@ describe('arcade driving', () => {
     });
     hold(sim, NEUTRAL_INPUT, SECOND);
     const run = hold(sim, THROTTLE, 8 * SECOND);
-    const nose = Math.max(...run.map((s) => s.vehicle.position.z)) + HATCHBACK.halfExtents.z;
+    const nose = Math.max(...run.map((s) => driven(s).position.z)) + HATCHBACK.halfExtents.z;
     expect(nose).toBeLessThanOrEqual(wallZ - wallHalfDepth + 0.3);
-    expect(last(run).vehicle.speed).toBeLessThan(5);
+    expect(driven(last(run)).speed).toBeLessThan(5);
   });
 
   it('does not tunnel through a thin wall at top speed', () => {
@@ -131,7 +132,7 @@ describe('arcade driving', () => {
     });
     hold(sim, NEUTRAL_INPUT, SECOND);
     const run = hold(sim, THROTTLE, 16 * SECOND);
-    expect(Math.max(...run.map((s) => s.vehicle.speed))).toBeGreaterThan(HATCHBACK.topSpeed * 0.9);
-    expect(Math.max(...run.map((s) => s.vehicle.position.z))).toBeLessThan(wallZ);
+    expect(Math.max(...run.map((s) => driven(s).speed))).toBeGreaterThan(HATCHBACK.topSpeed * 0.9);
+    expect(Math.max(...run.map((s) => driven(s).position.z))).toBeLessThan(wallZ);
   });
 });

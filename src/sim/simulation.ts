@@ -1,11 +1,13 @@
 import type { Incident } from './incident';
 import { sanitizeInput, type PlayerInput } from './input';
 import { brineKey } from './brine-key/generate';
+import type { InteractionOffer } from './interaction';
 import type { District, Spawn, WorldLayout } from './layout';
+import type { ProtagonistState } from './protagonist';
 import { assertPhysicsLoaded, initPhysics } from './physics';
 import { assertValidSave, type Save } from './save';
 import type { VehicleState } from './vehicle';
-import { createWorld, elapsedSeconds, nightProgress, stepWorld, type WorldState } from './world';
+import { createWorld, elapsedSeconds, nightProgress, stepWorld, type StartingVehicle, type WorldState } from './world';
 
 /** Load everything the simulation needs (the physics engine). Await once before createSimulation(). */
 export async function initSimulation(): Promise<void> {
@@ -19,8 +21,14 @@ export interface Snapshot {
   readonly elapsedSeconds: number;
   /** 0 at dusk, 1 at dawn. */
   readonly nightProgress: number;
-  /** The vehicle the Protagonist is driving. */
-  readonly vehicle: VehicleState;
+  /** Where the Protagonist is, and whether she is driving or on foot. */
+  readonly protagonist: ProtagonistState;
+  /** The vehicle she is driving, or null while she is on foot. */
+  readonly vehicle: VehicleState | null;
+  /** Every vehicle in the world, including hers. */
+  readonly vehicles: readonly VehicleState[];
+  /** What pressing interact would do now (get in, take a vehicle), or null. */
+  readonly interaction: InteractionOffer;
   /** The District the Protagonist is in, or null off the island. */
   readonly district: District | null;
 }
@@ -38,6 +46,8 @@ export interface SimulationOptions {
   readonly layout?: WorldLayout;
   /** Where the Protagonist starts. Defaults to a seeded spawn. Mainly for tests. */
   readonly spawn?: Spawn;
+  /** The vehicle she starts in. Defaults to her own teal hatchback. Mainly for tests. */
+  readonly startingVehicle?: StartingVehicle;
 }
 
 /**
@@ -77,19 +87,25 @@ function toSnapshot(world: WorldState): Snapshot {
     night: world.night,
     elapsedSeconds: elapsedSeconds(world),
     nightProgress: nightProgress(world),
-    vehicle: world.vehicle,
+    protagonist: world.protagonist,
+    vehicle:
+      world.protagonist.mode === 'driving'
+        ? (world.vehicles.find((v) => v.id === (world.protagonist as { vehicleId: number }).vehicleId) ?? null)
+        : null,
+    vehicles: world.vehicles,
+    interaction: world.interaction,
     district: world.district,
   });
 }
 
-export function createSimulation({ seed, save, layout, spawn }: SimulationOptions): Simulation {
+export function createSimulation({ seed, save, layout, spawn, startingVehicle }: SimulationOptions): Simulation {
   assertPhysicsLoaded();
   if (!Number.isFinite(seed)) throw new Error(`Invalid seed: ${String(seed)}`);
   assertValidSave(save);
   // Defensive copy: the caller may mutate their object after handing it over.
   const startingSave: Save = Object.freeze({ ...save });
 
-  const created = createWorld(seed, startingSave.night, layout ?? brineKey(), spawn);
+  const created = createWorld(seed, startingSave.night, layout ?? brineKey(), spawn, startingVehicle);
   const scene = created.scene;
   let world = created.state;
   let current = toSnapshot(world);

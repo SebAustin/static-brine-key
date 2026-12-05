@@ -24,28 +24,99 @@ export interface VehicleSpec {
   readonly rearGrip: number;
   /** Rear side grip multiplier while the handbrake is held: lower means bigger slides. */
   readonly handbrakeRearGrip: number;
+  /** How well it shrugs off crashes: damage taken is divided by this. */
+  readonly durability: number;
 }
 
+const HATCHBACK: VehicleSpec = {
+  mass: 1100,
+  halfExtents: { x: 0.9, y: 0.4, z: 2.0 },
+  wheelRadius: 0.36,
+  suspensionRestLength: 0.3,
+  suspensionStiffness: 30,
+  suspensionDamping: 4.4,
+  topSpeed: 42,
+  reverseTopSpeed: 9,
+  engineForce: 5200,
+  brakeForce: 60,
+  handbrakeForce: 40,
+  maxSteer: 0.6,
+  highSpeedSteer: 0.4,
+  steerRate: 3.2,
+  frontGrip: 2.6,
+  rearGrip: 2.4,
+  handbrakeRearGrip: 0.25,
+  durability: 1,
+};
+
+/** Four vehicles that each make a chase feel different. */
 export const VEHICLE_SPECS = {
-  hatchback: {
-    mass: 1100,
-    halfExtents: { x: 0.9, y: 0.4, z: 2.0 },
-    wheelRadius: 0.36,
-    suspensionRestLength: 0.3,
-    suspensionStiffness: 30,
-    suspensionDamping: 4.4,
-    topSpeed: 42,
-    reverseTopSpeed: 9,
-    engineForce: 5200,
-    brakeForce: 60,
-    handbrakeForce: 40,
-    maxSteer: 0.6,
-    highSpeedSteer: 0.4,
-    steerRate: 3.2,
-    frontGrip: 2.6,
-    rearGrip: 2.4,
-    handbrakeRearGrip: 0.25,
+  /** Rosa's own car: nimble all-rounder. */
+  hatchback: HATCHBACK,
+  /** Fast and twitchy: wins on the Causeway, a handful in the Marina lanes. */
+  muscle: {
+    ...HATCHBACK,
+    mass: 1500,
+    halfExtents: { x: 1.0, y: 0.42, z: 2.35 },
+    wheelRadius: 0.38,
+    topSpeed: 52,
+    engineForce: 9800,
+    brakeForce: 75,
+    maxSteer: 0.5,
+    highSpeedSteer: 0.32,
+    frontGrip: 2.4,
+    rearGrip: 2.0,
+    handbrakeRearGrip: 0.2,
+    durability: 1.1,
+  },
+  /** Slow and heavy, hard to stop: useful for shoving through a roadblock. */
+  van: {
+    ...HATCHBACK,
+    mass: 2300,
+    halfExtents: { x: 1.05, y: 0.85, z: 2.6 },
+    wheelRadius: 0.4,
+    suspensionRestLength: 0.32,
+    suspensionStiffness: 34,
+    topSpeed: 30,
+    engineForce: 6200,
+    brakeForce: 90,
+    maxSteer: 0.5,
+    highSpeedSteer: 0.45,
+    steerRate: 2.4,
+    frontGrip: 2.8,
+    rearGrip: 2.7,
+    handbrakeRearGrip: 0.45,
+    durability: 1.8,
+  },
+  /** Tiny and agile: slips through the Marina lanes, fragile in a crash. */
+  scooter: {
+    ...HATCHBACK,
+    mass: 260,
+    halfExtents: { x: 0.35, y: 0.35, z: 0.95 },
+    wheelRadius: 0.3,
+    suspensionRestLength: 0.25,
+    suspensionStiffness: 26,
+    topSpeed: 33,
+    reverseTopSpeed: 5,
+    engineForce: 1300,
+    brakeForce: 14,
+    handbrakeForce: 10,
+    maxSteer: 0.75,
+    highSpeedSteer: 0.5,
+    steerRate: 4.2,
+    frontGrip: 3.0,
+    rearGrip: 2.9,
+    handbrakeRearGrip: 0.3,
+    durability: 0.6,
   },
 } as const satisfies Record<string, VehicleSpec>;
 
 export type VehicleType = keyof typeof VEHICLE_SPECS;
+export const VEHICLE_TYPES = ['hatchback', 'muscle', 'van', 'scooter'] as const satisfies readonly VehicleType[];
+
+/**
+ * Paint colours by the name a Witness would use in a Report. Rosa's own car is teal;
+ * the presentation layer maps names to exact shades.
+ */
+export const VEHICLE_COLOURS = ['teal', 'pink', 'white', 'black', 'red', 'yellow', 'silver', 'blue'] as const;
+export type VehicleColour = (typeof VEHICLE_COLOURS)[number];

@@ -198,6 +198,40 @@ describe('Brine Key', () => {
   });
 });
 
+describe('Brine Key parking', () => {
+  const spots = island.parkingSpots;
+
+  it('parks plenty of cars to take, in every District', () => {
+    expect(spots.length).toBeGreaterThanOrEqual(30);
+    DISTRICTS.forEach((d) => {
+      expect(spots.filter((p) => districtAt(island, p.spawn.position.x, p.spawn.position.z) === d).length, d).toBeGreaterThanOrEqual(3);
+    });
+  });
+
+  it('parks them at the kerb, along the road, clear of buildings and away from junctions and spawns', () => {
+    const faults: string[] = [];
+    spots.forEach(({ spawn }) => {
+      const { x, z } = spawn.position;
+      const on = island.roads.filter((road) => distanceToRoad(x, z, road) <= road.width / 2);
+      if (on.length !== 1) faults.push(`${x},${z} on ${on.length} roads`);
+      const room: Rect = { minX: x - 2.5, maxX: x + 2.5, minZ: z - 2.5, maxZ: z + 2.5 };
+      if (island.obstacles.some((o) => overlaps(footprint(o), room))) faults.push(`${x},${z} blocked`);
+      if (island.spawnPoints.some((p) => Math.hypot(p.position.x - x, p.position.z - z) < 20)) faults.push(`${x},${z} near spawn`);
+      const road = on[0];
+      if (road) {
+        const along = Math.atan2(road.to.x - road.from.x, road.to.z - road.from.z);
+        if (Math.abs(Math.sin(spawn.heading - along)) > 0.01) faults.push(`${x},${z} not along road`);
+      }
+    });
+    expect(faults).toEqual([]);
+    spots.forEach((a, i) =>
+      spots.slice(i + 1).forEach((b) => {
+        expect(Math.hypot(a.spawn.position.x - b.spawn.position.x, a.spawn.position.z - b.spawn.position.z)).toBeGreaterThan(8);
+      }),
+    );
+  });
+});
+
 describe('Brine Key physics', () => {
   const live: Simulation[] = [];
   beforeAll(async () => {
@@ -210,7 +244,7 @@ describe('Brine Key physics', () => {
     live.push(sim);
     return Array.from({ length: seconds * TICK_RATE }, (_, i) => {
       sim.tick(i < TICK_RATE ? NEUTRAL_INPUT : { ...NEUTRAL_INPUT, throttle: 1 });
-      return sim.snapshot().vehicle.position;
+      return sim.snapshot().protagonist.position;
     });
   };
 

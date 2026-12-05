@@ -83,9 +83,11 @@ async function start(): Promise<void> {
     lastTime = now;
     accumulator = step.accumulator;
 
-    // Devices are polled once per frame; every catch-up tick in this frame uses the same input.
-    const input = combineInputs([keyboard.read(), readConnectedGamepads(navigator)]);
-    for (let i = 0; i < step.ticks; i++) {
+    // Devices are polled only on frames that run a tick, so a key tap latched between frames is
+    // consumed by a tick rather than cleared by a frame that runs none (high-refresh displays).
+    // Every catch-up tick in a frame uses the same input.
+    const input = step.ticks > 0 ? combineInputs([keyboard.read(), readConnectedGamepads(navigator)]) : null;
+    for (let i = 0; i < step.ticks && input; i++) {
       previous = sim.snapshot();
       sim.tick(input);
     }

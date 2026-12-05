@@ -1,4 +1,5 @@
 import type { Vec2, Vec3 } from './math';
+import type { VehicleColour, VehicleType } from './vehicle-spec';
 
 /** Brine Key's four areas, each with its own character and chase style (see GLOSSARY.md). */
 export const DISTRICTS = ['marina', 'motel-strip', 'causeway', 'backroads'] as const;
@@ -44,6 +45,13 @@ export interface Spawn {
   readonly heading: number;
 }
 
+/** Where a civilian vehicle is parked at dusk. Type and colour are chosen by seed unless fixed here. */
+export interface ParkingSpot {
+  readonly spawn: Spawn;
+  readonly type?: VehicleType;
+  readonly colour?: VehicleColour;
+}
+
 /** The static shape of the world the simulation is built from. */
 export interface WorldLayout {
   /** The ground spans -halfX..halfX and -halfZ..halfZ. */
@@ -55,6 +63,7 @@ export interface WorldLayout {
   readonly districts: readonly DistrictArea[];
   /** Places a Night may start, chosen by seed. */
   readonly spawnPoints: readonly Spawn[];
+  readonly parkingSpots: readonly ParkingSpot[];
 }
 
 export function contains(rect: Rect, x: number, z: number): boolean {
@@ -84,10 +93,19 @@ export function testGroundLayout(): WorldLayout {
     water: [],
     districts: [],
     spawnPoints: [{ position: { x: 0, z: 0 }, heading: 0 }],
+    parkingSpots: [],
   };
 }
 
 /** An empty plane of the given half-size: for tests that need room. */
 export function openGroundLayout(half: number): WorldLayout {
-  return { bounds: { halfX: half, halfZ: half }, obstacles: [], roads: [], water: [], districts: [], spawnPoints: [] };
+  return {
+    bounds: { halfX: half, halfZ: half },
+    obstacles: [],
+    roads: [],
+    water: [],
+    districts: [],
+    spawnPoints: [],
+    parkingSpots: [],
+  };
 }
