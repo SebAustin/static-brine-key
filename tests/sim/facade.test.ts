@@ -13,10 +13,12 @@ const THROTTLE: PlayerInput = { ...NEUTRAL_INPUT, throttle: 1 };
 
 function run(seed: number, inputs: readonly PlayerInput[]): Snapshot[] {
   const sim = createSimulation({ seed, save: newSave() });
-  return inputs.map((input) => {
+  const snapshots = inputs.map((input) => {
     sim.tick(input);
     return sim.snapshot();
   });
+  sim.dispose();
+  return snapshots;
 }
 
 function scriptedInputs(ticks: number): PlayerInput[] {

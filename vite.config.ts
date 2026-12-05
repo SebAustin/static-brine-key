@@ -8,6 +8,8 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     environment: 'node',
+    // Simulation tests step real physics on the full island; CI runners with coverage are ~3x slower.
+    testTimeout: 30_000,
     coverage: {
       provider: 'v8',
       include: ['src/sim/**'],
