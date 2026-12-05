@@ -4,11 +4,11 @@
 
 **Blocked by:** 02 Arcade driving
 
-**Status:** done (one criterion awaiting a decision: crossing time)
+**Status:** done
 
 - [x] Brine Key is generated deterministically from a layout description and a module kit
 - [x] All four Districts exist with distinct layouts: a long Causeway, dense Motel Strip, tight Marina lanes with water, Backroads with dirt shortcuts and hiding spots
-- [ ] Driving across the island takes about 2–3 minutes. **Not met**: flat out along the Strip is about 35 s, and crossing through the grid is about 1 min. Island size or criterion awaiting a decision.
+- [x] Driving across the island takes about 35 s flat out along the Strip and about 1 min through the grid (amended 2026-12-05: size kept at ~1.6 × 1.0 km so a solo build can fill it densely and chases loop through familiar landmarks)
 - [x] Buildings and water have collisions
 - [x] A minimap and a full map show roads, Districts and the player's position
 - [x] Facade test: the snapshot reports which District the player is in

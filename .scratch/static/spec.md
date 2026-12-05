@@ -128,7 +128,7 @@ The signature is that **the city talks back**: during the Night, **Dex Marlow** 
   - end the Night and get the updated save.
 - **Presentation layer**: three.js rendering, audio, UI, input mapping (keyboard, mouse, gamepad, remapping) and the camera. It reads snapshots and Incidents and never mutates simulation state directly. Rendering interpolates between ticks for smooth motion.
 - **Physics**: Rapier (WASM) for collisions and the static world; our own arcade raycast vehicle model on top. Physics runs inside the simulation core on the fixed tick.
-- **World generation**: Brine Key's road network and building placement are generated in code from a fixed layout description and a small kit of modules, so layout changes are cheap and deterministic.
+- **World generation**: Brine Key's road network and building placement are generated in code from a fixed layout description and a small kit of modules, so layout changes are cheap and deterministic. The island is about 1.6 × 1.0 km: about 35 s flat out along the Strip, about 1 min through the grid. It is kept compact on purpose, so a solo build can fill it densely and chases loop through familiar landmarks.
 
 ### Gameplay rules
 
