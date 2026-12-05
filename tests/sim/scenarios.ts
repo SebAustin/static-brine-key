@@ -1,0 +1,53 @@
+import { expect } from 'vitest';
+import {
+  NEUTRAL_INPUT,
+  newSave,
+  openGroundLayout,
+  TICK_RATE,
+  type Obstacle,
+  type PopulationOptions,
+  type Simulation,
+  type WorldLayout,
+} from '../../src/sim';
+import { driven, goTo, hold, newSim, pressInteract } from './helpers';
+
+export const SECOND = TICK_RATE;
+export const NORTH = 0;
+export const SOUTH = Math.PI;
+/** Parked cars sit half on the kerb: 6.35 m from the centre of a 12 m road. */
+export const KERB = 6.35;
+
+/** A north–south street through the Motel Strip with a white van parked at the east kerb at z = 20. */
+export function street(obstacles: Obstacle[] = []): WorldLayout {
+  return {
+    ...openGroundLayout(600),
+    roads: [{ from: { x: 0, z: -500 }, to: { x: 0, z: 500 }, width: 12, surface: 'asphalt' }],
+    districts: [{ district: 'motel-strip', area: { minX: -600, maxX: 600, minZ: -600, maxZ: 600 } }],
+    parkingSpots: [{ spawn: { position: { x: KERB, z: 20 }, heading: NORTH }, type: 'van', colour: 'white' }],
+    obstacles,
+  };
+}
+
+export interface StealOptions {
+  readonly seed?: number;
+  readonly obstacles?: Obstacle[];
+  readonly population?: PopulationOptions;
+  readonly money?: number;
+}
+
+/** Rosa gets out of her teal hatchback at (-3, 0) and steals the white van. Returns the sim after the theft. */
+export function stealVan(options: StealOptions = {}): Simulation {
+  const sim = newSim({
+    seed: options.seed ?? 1,
+    save: { ...newSave(), money: options.money ?? 0 },
+    layout: street(options.obstacles),
+    spawn: { position: { x: -3, z: 0 }, heading: NORTH },
+    population: { ambient: false, ...options.population },
+  });
+  hold(sim, NEUTRAL_INPUT, SECOND);
+  pressInteract(sim);
+  goTo(sim, KERB - 2.2, 20, 0.8);
+  const taken = pressInteract(sim);
+  expect(driven(taken).type).toBe('van');
+  return sim;
+}

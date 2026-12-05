@@ -35,7 +35,7 @@ export function interactionOffer(protagonist: ProtagonistState, vehicles: readon
   const { x, z } = protagonist.position;
   const reachable = vehicles
     // A wrecked vehicle is never offered: she would be stuck in a car that cannot move.
-    .filter((v) => !v.stalled && groundSpeed(v) < STOPPED_SPEED)
+    .filter((v) => !v.stalled && v.owner !== 'police' && groundSpeed(v) < STOPPED_SPEED)
     .map((v) => ({ v, d: distanceToBodywork(v, x, z) }))
     .filter(({ d }) => d <= REACH)
     .sort((a, b) => a.d - b.d || a.v.id - b.v.id);
@@ -88,7 +88,14 @@ export function interact(
     const at = exitSpot(world, car);
     if (!at) return unchanged;
     return {
-      protagonist: { mode: 'on-foot', position: at, heading: headingOf(car.rotation), verticalSpeed: 0, outfit: protagonist.outfit },
+      protagonist: {
+        mode: 'on-foot',
+        position: at,
+        heading: headingOf(car.rotation),
+        verticalSpeed: 0,
+        groundSpeed: 0,
+        outfit: protagonist.outfit,
+      },
       vehicles: vehicles.map((v) => (v.id === car.id ? { ...v, driver: null } : v)),
       foot: createFootBody(world, at),
       incidents: [],

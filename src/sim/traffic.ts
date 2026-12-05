@@ -51,6 +51,10 @@ export interface TrafficContext {
   readonly obstacles: readonly Obstacle[];
   readonly agents: readonly TrafficAgent[];
   readonly vehicles: ReadonlyMap<number, VehicleState>;
+  /** Police on a call: no stopping at junctions. */
+  readonly siren?: boolean;
+  /** Choose the way on from an edge's end (police heading somewhere). Default: a random turn. */
+  readonly routeNext?: (edge: RoadEdge) => number | null;
 }
 
 export function obstacleFor(vehicle: VehicleState): Obstacle {
@@ -176,9 +180,15 @@ export function driveTraffic(
   const switchAt = current.nextEdgeId === null ? 0.5 : laneOffset(graph.edges[current.nextEdgeId]!.road) + 1.5;
   if (along(edge, car.position) >= edge.length - switchAt && current.nextEdgeId !== null) {
     edge = graph.edges[current.nextEdgeId]!;
-    const next = chooseNextEdge(graph, edge, rng);
-    rng = next.rngState;
-    current = { ...current, edgeId: edge.id, nextEdgeId: next.edgeId, waitingSince: null, cleared: false };
+    let nextEdgeId: number | null;
+    if (context.routeNext) {
+      nextEdgeId = context.routeNext(edge);
+    } else {
+      const next = chooseNextEdge(graph, edge, rng);
+      rng = next.rngState;
+      nextEdgeId = next.edgeId;
+    }
+    current = { ...current, edgeId: edge.id, nextEdgeId, waitingSince: null, cleared: Boolean(context.siren) };
   }
   const next = current.nextEdgeId === null ? null : graph.edges[current.nextEdgeId]!;
   const s = along(edge, car.position);
@@ -209,7 +219,7 @@ export function driveTraffic(
     targetSpeed = Math.min(targetSpeed, MIN_TURN_SPEED + (context.limit - MIN_TURN_SPEED) * Math.max(0, 1 - misalignment * 4));
   }
   const node = graph.nodes[edge.to]!;
-  if ((node.junction && !current.cleared) || !next) {
+  if ((node.junction && !current.cleared && !context.siren) || !next) {
     const toStopLine = remaining - (next ? node.radius + 3 : 4);
     targetSpeed = Math.min(targetSpeed, Math.sqrt(Math.max(0, 2 * BRAKING * (toStopLine - 0.5))));
     if (next && toStopLine < 3 && Math.abs(speed) < 0.5) {

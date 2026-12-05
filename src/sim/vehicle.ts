@@ -14,11 +14,11 @@ export interface WheelState {
   readonly inContact: boolean;
 }
 
-/** Whose vehicle it is: the Protagonist's own car, or anyone else's. */
-export type VehicleOwner = 'protagonist' | 'civilian';
+/** Whose vehicle it is: the Protagonist's own car, a civilian's, or a police cruiser. */
+export type VehicleOwner = 'protagonist' | 'civilian' | 'police';
 
 /** Who is at the wheel right now. */
-export type VehicleDriver = 'protagonist' | 'traffic' | null;
+export type VehicleDriver = 'protagonist' | 'traffic' | 'police' | null;
 
 /** The fixed facts about a vehicle, as a Witness would describe it. */
 export interface VehicleIdentity {

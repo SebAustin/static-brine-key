@@ -14,8 +14,11 @@ import { PAINT } from './vehicle-colours';
 
 export interface CarModel {
   readonly root: Group;
-  /** Place the car blended `alpha` of the way between two vehicle states, `time` seconds into the Night. */
-  update(previous: VehicleState, current: VehicleState, alpha: number, time: number): void;
+  /**
+   * Place the car blended `alpha` of the way between two vehicle states, `time` seconds into the
+   * Night. `siren` flashes a police car's light bar.
+   */
+  update(previous: VehicleState, current: VehicleState, alpha: number, time: number, siren?: boolean): void;
 }
 
 const WRECK_COLOUR = new Color('#2a2523');
@@ -51,7 +54,20 @@ function createSmoke(): Group {
  * A blocky placeholder vehicle (the art pass replaces it in ticket 17) that mirrors the physics state:
  * its type sets the shape, its paint the colour; damage darkens it and makes it smoke.
  */
-export function createCarModel(vehicle: Pick<VehicleState, 'type' | 'colour'>): CarModel {
+function createLightBar(h: { x: number; y: number }): { bar: Group; red: MeshLambertMaterial; blue: MeshLambertMaterial } {
+  const red = new MeshLambertMaterial({ color: '#5a1018', emissive: '#000000' });
+  const blue = new MeshLambertMaterial({ color: '#102a5a', emissive: '#000000' });
+  const bar = new Group();
+  const left = new Mesh(new BoxGeometry(h.x * 0.7, 0.16, 0.32), red);
+  left.position.x = -h.x * 0.38;
+  const right = new Mesh(new BoxGeometry(h.x * 0.7, 0.16, 0.32), blue);
+  right.position.x = h.x * 0.38;
+  bar.add(left, right);
+  bar.position.y = h.y * 2.4;
+  return { bar, red, blue };
+}
+
+export function createCarModel(vehicle: Pick<VehicleState, 'type' | 'colour' | 'owner'>): CarModel {
   const spec = VEHICLE_SPECS[vehicle.type];
   const h = spec.halfExtents;
   const root = new Group();
@@ -66,6 +82,13 @@ export function createCarModel(vehicle: Pick<VehicleState, 'type' | 'colour'>): 
   const smoke = createSmoke();
   smoke.position.set(0, h.y, h.z * 0.6);
   root.add(body, cabin, tailLights, smoke);
+  // Police: white doors on black, and a light bar that flashes on a call.
+  const lights = vehicle.owner === 'police' ? createLightBar(h) : null;
+  if (lights) {
+    const doors = new Mesh(new BoxGeometry(h.x * 2.02, h.y * 1.1, h.z * 0.9), new MeshLambertMaterial({ color: '#f1f1ee' }));
+    doors.position.y = h.y * 0.1;
+    root.add(doors, lights.bar);
+  }
 
   const mounts = wheelMountPoints(spec);
   const wheels = mounts.map((mount) => {
@@ -84,7 +107,12 @@ export function createCarModel(vehicle: Pick<VehicleState, 'type' | 'colour'>): 
 
   return {
     root,
-    update(previous, current, alpha, time) {
+    update(previous, current, alpha, time, siren = false) {
+      if (lights) {
+        const phase = siren && Math.floor(time * 6) % 2 === 0;
+        lights.red.emissive.set(siren && phase ? '#ff2a3a' : '#000000');
+        lights.blue.emissive.set(siren && !phase ? '#2a6bff' : '#000000');
+      }
       if (current.damage !== shownDamage) {
         shownDamage = current.damage;
         bodyMaterial.color.copy(paint).lerp(WRECK_COLOUR, current.damage * 0.7);

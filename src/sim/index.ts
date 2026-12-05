@@ -1,7 +1,9 @@
 export { TICK_RATE, TICK_SECONDS, NIGHT_SECONDS } from './constants';
 export { NEUTRAL_INPUT, type PlayerInput } from './input';
 export { newSave, type Save } from './save';
-export type { Incident, IncidentKind, RamIncident, VehicleTakenIncident } from './incident';
+export type { ArrestIncident, Incident, IncidentKind, RamIncident, VehicleTakenIncident } from './incident';
+export type { HeatStatus, HeatView } from './heat';
+export type { PoliceMode, PoliceView } from './police';
 export type { Observed, Report } from './witnesses';
 export type { InteractionOffer } from './interaction';
 export { OUTFITS, type Outfit, type ProtagonistState } from './protagonist';

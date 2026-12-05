@@ -1,4 +1,5 @@
 import type { Snapshot } from '../sim';
+import { heatMeter, moneyLabel } from './heat-meter';
 import { districtLabel } from './map-projection';
 import { nightClockLabel } from './night-clock';
 import { interactionPrompt } from './prompt';
@@ -14,14 +15,23 @@ export function createHud(root: HTMLElement): Hud {
   const district = root.querySelector<HTMLElement>('[data-hud="district"]');
   const prompt = root.querySelector<HTMLElement>('[data-hud="prompt"]');
   const seen = root.querySelector<HTMLElement>('[data-hud="seen"]');
-  if (!night || !clock || !speed || !district || !prompt || !seen) throw new Error('HUD markup is missing an element');
+  const money = root.querySelector<HTMLElement>('[data-hud="money"]');
+  const heat = root.querySelector<HTMLElement>('#heat');
+  const heatLabel = root.querySelector<HTMLElement>('[data-hud="heat-label"]');
+  const boxed = root.querySelector<HTMLElement>('[data-hud="boxed"]');
+  const chevrons = [...root.querySelectorAll<SVGElement>('#heat .chevrons svg')];
+  if (!night || !clock || !speed || !district || !prompt || !seen || !money || !heat || !heatLabel || !boxed) {
+    throw new Error('HUD markup is missing an element');
+  }
 
   let lastText = '';
   return {
     update(snapshot) {
       const kmh = snapshot.vehicle ? `${Math.round(Math.abs(snapshot.vehicle.speed) * 3.6)} km/h` : '';
       const hint = interactionPrompt(snapshot.interaction, snapshot.vehicles);
-      const text = `${snapshot.night}|${nightClockLabel(snapshot.nightProgress)}|${kmh}|${snapshot.district}|${hint}|${snapshot.witnessed}`;
+      const meter = heatMeter(snapshot.heat);
+      const boxing = Math.round(snapshot.arrestProgress * 20);
+      const text = `${snapshot.night}|${nightClockLabel(snapshot.nightProgress)}|${kmh}|${snapshot.district}|${hint}|${snapshot.witnessed}|${meter.filled}${meter.tone}|${boxing}|${snapshot.money}`;
       if (text === lastText) return;
       lastText = text;
       night.textContent = `Night ${snapshot.night}`;
@@ -30,6 +40,13 @@ export function createHud(root: HTMLElement): Hud {
       prompt.textContent = hint;
       prompt.hidden = hint === '';
       seen.hidden = !snapshot.witnessed;
+      money.textContent = moneyLabel(snapshot.money);
+      heat.dataset.tone = meter.tone;
+      heatLabel.textContent = meter.label;
+      heat.setAttribute('aria-label', meter.filled > 0 ? `Heat ${meter.filled} of 5, ${meter.label}` : 'No Heat');
+      chevrons.forEach((chevron, i) => chevron.classList.toggle('on', i < meter.filled));
+      boxed.hidden = boxing === 0;
+      boxed.style.setProperty('--progress', `${boxing * 5}%`);
       district.textContent = districtLabel(snapshot.district);
     },
   };

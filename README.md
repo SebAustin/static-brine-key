@@ -6,7 +6,7 @@ Static is a stylised low-poly 3D browser game built for the [Ultimate AI Game Ha
 
 **▶ Play: https://static-brine-key.vercel.app** (desktop browser)
 
-> **Status:** early build (ticket 06). Rosa drives, gets out on foot, and takes parked cars or carjacks stopped traffic on a grey-box Brine Key, where traffic and pedestrians fill the streets around her. Anyone who sees a crime becomes a Witness and files a Report describing her car and clothes, sometimes wrongly.
+> **Status:** early build (ticket 07). Rosa drives, gets out on foot, and takes parked cars or carjacks stopped traffic on a grey-box Brine Key, where traffic and pedestrians fill the streets around her. Anyone who sees a crime becomes a Witness and files a Report describing her car and clothes, sometimes wrongly. Police hunt that description: Heat rises, cruisers search and chase, and a box-in means an arrest and a fine.
 
 | Action | Keyboard | Gamepad |
 |---|---|---|
@@ -55,6 +55,8 @@ There are four **vehicle types** (hatchback, muscle car, van, scooter) with diff
 
 **Witnesses and Reports** (`src/sim/witnesses.ts`). Taking a vehicle and ramming one are crimes. Each crime is recorded as an **Incident** with its District, vehicle, outfit and Witness count. Anyone within 40 m with a clear view becomes a **Witness**: a pedestrian, or a traffic driver at the wheel. A Rapier ray cast against static colliders stands in for line of sight, so buildings block it and passing cars don't. Each Witness files a **Report** of the vehicle type, colour and outfit. Every field carries a confidence that falls with distance and the dark of midnight. An unsure Witness can be *wrong*: a seeded roll may swap in another colour. Clothes are only made out on foot, or close up through a windscreen. Reports are the raw material for Heat (ticket 07) and Broadcasts (ticket 14).
 
+**Heat and police** (`src/sim/heat.ts`, `law.ts`, `police.ts`). Heat runs 0–100 and shows as five chevrons, where the number filled is the level, so it reads without relying on colour. Witnessed crimes raise it by severity, and crimes the police see themselves raise it a lot more. While no unit can see her, it cools after 20 s. Police **only** chase on sight when she matches an active Report: vehicle type and colour while driving, clothes on foot. Units patrol like traffic. While Heat lasts, they search her last known position with sirens along shortest paths on the road graph. Any unit that can see her drives straight at her, and the rest race along the roads to her live position. Up close they take box-in positions (ahead, either side, behind). Held boxed in for 2.5 s, she is **arrested**: a fine, an `arrest` Incident, and Heat reset. Police shove; they never shoot (ADR-0004). A police ram is never counted as hers.
+
 Everything the game does goes through the **simulation facade**: start a Night from a seed and save, `tick(input)`, `snapshot()`, `drainIncidents()`, `endNight()`. Tests use the same facade, so a seed plus an input sequence always reproduces the same Night.
 
 Design docs: [glossary](GLOSSARY.md) · [decision records](docs/adr/) · [spec and tickets](.scratch/static/).
@@ -65,7 +67,7 @@ This table grows as the build progresses. The hackathon requires it.
 
 | Tool / model | What it did |
 |---|---|
-| Claude Code (Claude Opus 5.5) | Design interview, glossary, ADRs, spec and tickets. Wrote the simulation core, renderer, tests and CI (ticket 01), the arcade vehicle model, gamepad input and chase camera (ticket 02), the Brine Key generator, island renderer and maps (ticket 03), on-foot play, vehicle types, damage and parking (ticket 04), the road graph, traffic AI and pedestrians (ticket 05), and Witnesses, Reports and ramming (ticket 06). Tuned handling against a scripted handling report |
+| Claude Code (Claude Opus 5.5) | Design interview, glossary, ADRs, spec and tickets. Wrote the simulation core, renderer, tests and CI (ticket 01), the arcade vehicle model, gamepad input and chase camera (ticket 02), the Brine Key generator, island renderer and maps (ticket 03), on-foot play, vehicle types, damage and parking (ticket 04), the road graph, traffic AI and pedestrians (ticket 05), Witnesses, Reports and ramming (ticket 06), and Heat, police AI and arrests (ticket 07). Tuned handling against a scripted handling report |
 
 ## Licence
 

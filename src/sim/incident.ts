@@ -7,7 +7,7 @@ import type { VehicleColour, VehicleType } from './vehicle-spec';
  * An Incident is a recorded fact about something the Protagonist did during a Night.
  * Incidents are the only source material for Broadcasts (see GLOSSARY.md).
  */
-export type Incident = VehicleTakenIncident | RamIncident;
+export type Incident = VehicleTakenIncident | RamIncident | ArrestIncident;
 export type IncidentKind = Incident['kind'];
 
 interface IncidentFacts {
@@ -35,4 +35,13 @@ export interface RamIncident extends IncidentFacts {
   readonly victimVehicleId: number;
   readonly vehicleType: VehicleType;
   readonly colour: VehicleColour;
+}
+
+/** The police boxed her in and arrested her. Settles the Heat for a fine. */
+export interface ArrestIncident extends IncidentFacts {
+  readonly kind: 'arrest';
+  readonly fine: number;
+  /** What she was driving when caught, or null on foot. */
+  readonly vehicleType: VehicleType | null;
+  readonly colour: VehicleColour | null;
 }

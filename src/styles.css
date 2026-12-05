@@ -86,6 +86,90 @@ html, body {
   [data-hud='seen'] { animation: none; }
 }
 
+#heat {
+  position: fixed;
+  inset: var(--space-edge) auto auto var(--space-edge);
+  display: grid;
+  gap: 0.3rem;
+  pointer-events: none;
+  --tone: var(--colour-ink);
+}
+
+#heat[data-tone='searching'] { --tone: #f6c945; }
+#heat[data-tone='pursued'] { --tone: #ff4d6d; }
+
+#heat .chevrons {
+  display: flex;
+  gap: 0.25rem;
+  filter: drop-shadow(0 2px 4px var(--colour-shadow));
+}
+
+#heat .chevrons svg {
+  width: 26px;
+  height: 21px;
+}
+
+/* Empty chevrons are outlines, filled ones are solid: the level reads by shape alone. */
+#heat .chevrons path {
+  fill: transparent;
+  stroke: rgb(255 244 236 / 55%);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
+#heat .chevrons svg.on path {
+  fill: var(--tone);
+  stroke: var(--colour-ink);
+}
+
+#heat[data-tone='pursued'] .chevrons svg.on {
+  animation: siren 0.5s steps(2) infinite;
+}
+
+@keyframes siren {
+  50% { opacity: 0.55; }
+}
+
+[data-hud='heat-label'] {
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--tone);
+  text-shadow: 0 2px 6px var(--colour-shadow);
+}
+
+#heat .boxed {
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #ff4d6d;
+}
+
+#heat .boxed i {
+  display: block;
+  height: 6px;
+  width: 140px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #ff4d6d var(--progress, 0%), rgb(255 244 236 / 25%) var(--progress, 0%));
+}
+
+#heat .boxed[hidden] { display: none; }
+
+[data-hud='money'] {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #9be564;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #heat[data-tone='pursued'] .chevrons svg.on { animation: none; }
+}
+
 #location {
   position: fixed;
   inset: auto auto var(--space-edge) var(--space-edge);

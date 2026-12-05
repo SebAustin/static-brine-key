@@ -25,7 +25,12 @@ export interface PopulationOptions {
   readonly ambient?: boolean;
   readonly traffic?: readonly Spawn[];
   readonly pedestrians?: readonly Vec2[];
+  /** Police units placed at the start, on patrol. */
+  readonly police?: readonly Spawn[];
 }
+
+/** Police spawn and leave a little further out than traffic. */
+export const POLICE_RING = { spawnMin: 110, spawnMax: 220, despawn: 320, quietDespawn: 80 } as const;
 
 export interface TrafficSpawn {
   readonly spawn: Spawn;
@@ -75,14 +80,27 @@ export function pedestrianAt(graph: RoadGraph, id: number, at: Vec2): Pedestrian
   return createPedestrian(id, { x: at.x, y: 0, z: at.z }, edge, 1.4);
 }
 
-/** A random edge with its midpoint in the ring around `centre`, if the roll lands on one. */
-function edgeInRing(graph: RoadGraph, centre: Vec3, min: number, max: number, rngState: number) {
+/**
+ * A random point on a random edge, if it lands in the ring around `centre` (checked at the point
+ * itself, not the edge's midpoint: long edges reach well beyond their middle).
+ */
+function pointInRing(
+  graph: RoadGraph,
+  centre: Vec3,
+  min: number,
+  max: number,
+  rngState: number,
+  margin: (edge: RoadEdge) => readonly [number, number],
+): { edge: RoadEdge | null; along: number; rngState: number } {
   const pick = roll(graph.edges, rngState);
   const edge: RoadEdge = pick.value;
-  const mid = lanePoint(edge, edge.length / 2);
-  const d = distance2d(mid, centre);
-  const usable = d >= min && d <= max && edge.length >= 30 && !graph.nodes[edge.to]!.deadEnd;
-  return { edge: usable ? edge : null, rngState: pick.rngState };
+  const [from, to] = margin(edge);
+  const along = randomInRange(pick.rngState, from, Math.max(from, to));
+  const at = lanePoint(edge, along.value);
+  const d = distance2d(at, centre);
+  // Short dead-end stubs are excluded by the margins; long roads that end are fine to start on.
+  const usable = to > from && d >= min && d <= max;
+  return { edge: usable ? edge : null, along: along.value, rngState: along.state };
 }
 
 /** Maybe spawn one traffic car this tick (one roll per tick keeps the cost flat). */
@@ -92,17 +110,16 @@ export function rollTrafficSpawn(
   occupied: readonly Vec3[],
   tick: number,
   rngState: number,
+  ring: { readonly spawnMin: number; readonly spawnMax: number } = TRAFFIC_RING,
 ): { spawn: TrafficSpawn | null; rngState: number } {
-  const found = edgeInRing(graph, centre, TRAFFIC_RING.spawnMin, TRAFFIC_RING.spawnMax, rngState);
+  const found = pointInRing(graph, centre, ring.spawnMin, ring.spawnMax, rngState, (e) => [10, e.length - 15]);
   let rng = found.rngState;
-  const s = randomInRange(rng, 10, Math.max(11, (found.edge?.length ?? 30) - 15));
-  rng = s.state;
   const type = roll(TRAFFIC_TYPES, rng);
   const colour = roll(CIVILIAN_COLOURS, type.rngState);
   rng = colour.rngState;
   if (!found.edge) return { spawn: null, rngState: rng };
   const edge = found.edge;
-  const at = lanePoint(edge, s.value);
+  const at = lanePoint(edge, found.along);
   if (occupied.some((o) => distance2d(o, at) < VEHICLE_CLEARANCE)) return { spawn: null, rngState: rng };
   const next = chooseNextEdge(graph, edge, rng);
   return {
@@ -123,15 +140,15 @@ export function rollPedestrianSpawn(
   centre: Vec3,
   rngState: number,
 ): { pedestrian: Pedestrian | null; rngState: number } {
-  const found = edgeInRing(graph, centre, PEDESTRIAN_RING.spawnMin, PEDESTRIAN_RING.spawnMax, rngState);
   // Keep clear of the junctions at either end: there the pavement line runs across the other road.
+  const found = pointInRing(graph, centre, PEDESTRIAN_RING.spawnMin, PEDESTRIAN_RING.spawnMax, rngState, (e) => [
+    graph.nodes[e.from]!.radius + 4,
+    e.length - graph.nodes[e.to]!.radius - 4,
+  ]);
+  const pace = randomInRange(found.rngState, PACE[0], PACE[1]);
   const edge = found.edge;
-  const from = edge ? graph.nodes[edge.from]!.radius + 4 : 0;
-  const to = edge ? edge.length - graph.nodes[edge.to]!.radius - 4 : 1;
-  const s = randomInRange(found.rngState, from, Math.max(from, to));
-  const pace = randomInRange(s.state, PACE[0], PACE[1]);
-  if (!edge || to <= from) return { pedestrian: null, rngState: pace.state };
-  const at = pavementPoint(edge, s.value);
+  if (!edge) return { pedestrian: null, rngState: pace.state };
+  const at = pavementPoint(edge, found.along);
   return { pedestrian: createPedestrian(id, { x: at.x, y: 0, z: at.z }, edge, pace.value), rngState: pace.state };
 }
 

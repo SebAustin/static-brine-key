@@ -5,6 +5,7 @@ const TYPE_NAMES: Record<VehicleType, string> = {
   muscle: 'muscle car',
   van: 'van',
   scooter: 'scooter',
+  cruiser: 'police car',
 };
 
 /** The on-screen hint for what interact (E / Y) would do right now. */

@@ -5,6 +5,9 @@ import type { InteractionOffer } from './interaction';
 import { viewOf, type PedestrianView } from './pedestrians';
 import type { PopulationOptions } from './population';
 import type { Report } from './witnesses';
+import type { HeatView } from './heat';
+import { arrestProgress, heatView } from './law';
+import type { PoliceView } from './police';
 import type { District, Spawn, WorldLayout } from './layout';
 import type { ProtagonistState } from './protagonist';
 import { assertPhysicsLoaded, initPhysics } from './physics';
@@ -40,6 +43,14 @@ export interface Snapshot {
   readonly reports: readonly Report[];
   /** True for a few seconds after someone sees her commit a crime. */
   readonly witnessed: boolean;
+  /** How hard the police are hunting her. */
+  readonly heat: HeatView;
+  /** Every police unit nearby and what it is doing. */
+  readonly police: readonly PoliceView[];
+  /** 0 to 1: how close police are to arresting her (boxed in). */
+  readonly arrestProgress: number;
+  /** Her money right now. */
+  readonly money: number;
 }
 
 /** What a finished Night hands back: the save for the next Night and every Incident not yet drained. */
@@ -109,6 +120,10 @@ function toSnapshot(world: WorldState): Snapshot {
     district: world.district,
     reports: world.reports,
     witnessed: world.tick - world.lastWitnessedTick <= SEEN_FLAG_TICKS,
+    heat: heatView(world.law),
+    police: world.law.police.map((p) => ({ vehicleId: p.vehicleId, mode: p.mode })),
+    arrestProgress: arrestProgress(world.law),
+    money: world.law.money,
   });
 }
 
@@ -120,6 +135,7 @@ export function createSimulation({ seed, save, layout, spawn, startingVehicle, p
   const startingSave: Save = Object.freeze({ ...save });
 
   const created = createWorld(seed, startingSave.night, layout ?? brineKey(), {
+    money: startingSave.money,
     ...(spawn ? { spawn } : {}),
     ...(startingVehicle ? { startingVehicle } : {}),
     ...(population ? { population } : {}),
@@ -158,7 +174,7 @@ export function createSimulation({ seed, save, layout, spawn, startingVehicle, p
       const incidents = deepFreeze([...world.pendingIncidents]);
       world = { ...world, pendingIncidents: [] };
       release();
-      const nextSave: Save = { ...startingSave, night: startingSave.night + 1 };
+      const nextSave: Save = { ...startingSave, night: startingSave.night + 1, money: world.law.money };
       assertValidSave(nextSave);
       return deepFreeze({ save: nextSave, incidents });
     },

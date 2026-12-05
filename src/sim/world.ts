@@ -12,6 +12,7 @@ import {
   hasRoads,
   PEDESTRIAN_RING,
   pedestrianAt,
+  POLICE_RING,
   rollPedestrianSpawn,
   rollTrafficSpawn,
   TRAFFIC_RING,
@@ -20,7 +21,10 @@ import {
   type TrafficSpawn,
 } from './population';
 import { footPosition, walk, type FootBody, type ProtagonistState } from './protagonist';
-import { witness, type Onlooker, type Report } from './witnesses';
+import { witness, type Onlooker, type Report, type WitnessableIncident } from './witnesses';
+import { heatLevel } from './heat';
+import { NEVER as LAW_NEVER, policeInputs, policeWanted, updateLaw, type LawState, type RouteCache } from './law';
+import { SLOT_COUNT, type PoliceAgent } from './police';
 import { randomInRange, seedRng } from './rng';
 import { roadGraphFor, type RoadGraph } from './road-graph';
 import {
@@ -76,6 +80,8 @@ export interface WorldState {
   readonly lastWitnessedTick: number;
   /** Recent rams, so one crash counts once (vehicle id → tick). */
   readonly recentRams: readonly { readonly victimId: number; readonly tick: number }[];
+  /** Heat, the police, her money and her arrest status. */
+  readonly law: LawState;
 }
 
 /**
@@ -91,6 +97,8 @@ export interface PhysicsScene {
   readonly ambient: boolean;
   /** The Protagonist's walking body, present only while she is on foot. */
   foot: FootBody | null;
+  /** Road distances to where police are searching, cached between ticks. */
+  readonly route: { current: RouteCache | null };
 }
 
 export interface StartingVehicle {
@@ -169,6 +177,7 @@ function addVehicle(scene: PhysicsScene, record: Omit<VehicleRecord, 'steer' | '
 }
 
 export interface CreateWorldOptions {
+  readonly money?: number;
   readonly spawn?: Spawn;
   readonly startingVehicle?: StartingVehicle;
   readonly population?: PopulationOptions;
@@ -190,6 +199,7 @@ export function createWorld(
     vehicles: new Map(),
     ambient: options.population?.ambient ?? true,
     foot: null,
+    route: { current: null },
   };
 
   const own = addVehicle(
@@ -211,6 +221,15 @@ export function createWorld(
     const id = vehicles.length;
     vehicles.push(addVehicle(scene, { id, type: placed.spawn.type, colour: placed.spawn.colour, owner: 'civilian', driver: 'traffic', taken: false }, spawn));
     traffic.push({ vehicleId: id, ...placed.spawn.agent });
+  });
+  const police: PoliceAgent[] = [];
+  (options.population?.police ?? []).forEach((spawn, i) => {
+    const placed = trafficAt(scene.graph, spawn, rng);
+    if (!placed) return;
+    rng = placed.rngState;
+    const id = vehicles.length;
+    vehicles.push(addVehicle(scene, { id, type: 'cruiser', colour: 'black', owner: 'police', driver: 'police', taken: false }, spawn));
+    police.push({ vehicleId: id, mode: 'patrol', lane: { vehicleId: id, ...placed.spawn.agent }, slot: i % SLOT_COUNT, direct: false });
   });
   const pedestrians = (options.population?.pedestrians ?? [])
     .map((at, id) => pedestrianAt(scene.graph, id, at))
@@ -244,6 +263,18 @@ export function createWorld(
       nextReportId: 0,
       lastWitnessedTick: NEVER,
       recentRams: [],
+      law: {
+        police,
+        heat: 0,
+        lastAlertTick: LAW_NEVER,
+        lastSightingTick: LAW_NEVER,
+        lastKnown: null,
+        settledAt: LAW_NEVER,
+        boxedTicks: 0,
+        graceUntil: 0,
+        dismissed: [],
+        money: options.money ?? 0,
+      },
     },
   };
 }
@@ -367,7 +398,44 @@ function maintainPopulation(state: WorldState, scene: PhysicsScene): WorldState 
       pedestrians = [...pedestrians, roll.pedestrian];
     }
   }
-  return { ...state, vehicles, traffic, pedestrians, rngState, nextVehicleId, nextPedestrianId };
+  // Police: enough units for the Heat level, spawned out of sight; extras leave once out of sight.
+  let police = state.law.police.filter((p) => vehicles.some((v) => v.id === p.vehicleId));
+  const wanted = policeWanted(heatLevel(state.law.heat));
+  const leaving = new Set(
+    police
+      .filter((p, i) => {
+        const car = vehicles.find((v) => v.id === p.vehicleId)!;
+        const far = farFrom(centre, car.position, POLICE_RING.despawn);
+        const surplus = i >= wanted && p.mode !== 'pursue' && farFrom(centre, car.position, POLICE_RING.quietDespawn);
+        return far || surplus;
+      })
+      .map((p) => p.vehicleId),
+  );
+  leaving.forEach((id) => {
+    const body = scene.vehicles.get(id);
+    if (body) removeVehicleBody(scene.world, body);
+    scene.vehicles.delete(id);
+  });
+  vehicles = vehicles.filter((v) => !leaving.has(v.id));
+  police = police.filter((p) => !leaving.has(p.vehicleId));
+  if (police.length < wanted) {
+    const roll = rollTrafficSpawn(scene.graph, centre, vehicles.map((v) => v.position), state.tick, rngState, POLICE_RING);
+    rngState = roll.rngState;
+    if (roll.spawn) {
+      const id = nextVehicleId++;
+      vehicles = [
+        ...vehicles,
+        addVehicle(scene, { id, type: 'cruiser', colour: 'black', owner: 'police', driver: 'police', taken: false }, roll.spawn.spawn, state.tick),
+      ];
+      const slot = [0, 1, 2, 3].find((s) => !police.some((p) => p.slot === s)) ?? police.length % SLOT_COUNT;
+      police = [
+        ...police,
+        { vehicleId: id, mode: state.law.heat > 0 ? 'search' : 'patrol', lane: { vehicleId: id, ...roll.spawn.agent }, slot, direct: false },
+      ];
+    }
+  }
+
+  return { ...state, vehicles, traffic, pedestrians, rngState, nextVehicleId, nextPedestrianId, law: { ...state.law, police } };
 }
 
 /** Advance one fixed tick. Deterministic: the same state, scene and input give the same result. */
@@ -401,6 +469,19 @@ export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerI
   const driven = driveAllTraffic({ ...state, traffic, protagonist }, scene, acted.vehicles, rng);
   rng = driven.rngState;
   traffic = driven.agents;
+  const lawContext = (vehiclesNow: readonly VehicleState[], who: ProtagonistState) => ({
+    world: scene.world,
+    graph: scene.graph,
+    layout: scene.layout,
+    tick: state.tick,
+    protagonist: who,
+    vehicles: vehiclesNow,
+    traffic,
+    route: scene.route,
+  });
+  const patrol = policeInputs(state.law, lawContext(acted.vehicles, protagonist), rng);
+  rng = patrol.rngState;
+  patrol.inputs.forEach((value, key) => driven.inputs.set(key, value));
 
   // Controls first: Rapier's vehicle controllers must be updated before the world steps. On the
   // first tick the query pipeline is still empty, so the wheels see no ground; the spawn drop in
@@ -435,7 +516,11 @@ export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerI
   });
 
   // Crimes this tick, and who saw them. Pedestrian Witnesses run from the scene.
-  const crimes = [...acted.incidents, ...detectRams(state, scene, acted.vehicles, vehicles, drivenId)];
+  const crimes: WitnessableIncident[] = [
+    ...(acted.incidents as WitnessableIncident[]),
+    ...detectRams(state, scene, acted.vehicles, vehicles, drivenId),
+  ];
+  const policeSaw: number[] = [];
   let reports = state.reports;
   let nextReportId = state.nextReportId;
   let lastWitnessedTick = state.lastWitnessedTick;
@@ -454,6 +539,7 @@ export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerI
     // Keep the most recent Reports only: older ones are long stale and the list must stay bounded.
     reports = [...reports, ...seen.reports].slice(-MAX_REPORTS);
     if (seen.reports.length > 0) lastWitnessedTick = state.tick;
+    policeSaw.push(seen.witnesses.filter((w) => w.kind === 'police').length);
     const runners = new Set(seen.witnesses.filter((w) => w.kind === 'pedestrian').map((w) => w.id));
     walkers = walkers.map((p) => {
       if (!runners.has(p.id)) return p;
@@ -471,13 +557,27 @@ export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerI
     protagonist.mode === 'driving' && drivenNow
       ? { ...protagonist, position: drivenNow.position, heading: headingOf(drivenNow.rotation) }
       : protagonist.mode === 'on-foot'
-        ? {
-            ...protagonist,
-            position: scene.foot ? footPosition(scene.foot) : protagonist.position,
-            heading: walked?.heading ?? protagonist.heading,
-            verticalSpeed: walked?.verticalSpeed ?? 0,
-          }
+        ? (() => {
+            const position = scene.foot ? footPosition(scene.foot) : protagonist.position;
+            const moved = Math.sqrt((position.x - protagonist.position.x) ** 2 + (position.z - protagonist.position.z) ** 2);
+            return {
+              ...protagonist,
+              position,
+              heading: walked?.heading ?? protagonist.heading,
+              verticalSpeed: walked?.verticalSpeed ?? 0,
+              groundSpeed: moved / TICK_SECONDS,
+            };
+          })()
         : protagonist;
+
+  const lawUpdate = updateLaw(
+    { ...state.law, police: patrol.police },
+    lawContext(vehicles, nextProtagonist),
+    witnessedCrimes.map((incident, i) => ({ incident, policeWitnesses: policeSaw[i] ?? 0 })),
+    reports,
+    rng,
+  );
+  rng = lawUpdate.rngState;
 
   const stepped: WorldState = {
     ...state,
@@ -490,13 +590,22 @@ export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerI
     nextPedestrianId,
     district: districtAt(scene.layout, nextProtagonist.position.x, nextProtagonist.position.z),
     interactHeld: input.interact,
-    pendingIncidents: [...state.pendingIncidents, ...witnessedCrimes],
+    pendingIncidents: [...state.pendingIncidents, ...witnessedCrimes, ...lawUpdate.incidents],
+    law: lawUpdate.law,
     reports,
     nextReportId,
     lastWitnessedTick,
     recentRams: [...state.recentRams.filter((r) => state.tick - r.tick < RAM_COOLDOWN_TICKS), ...rams],
   };
-  const populated = maintainPopulation(stepped, scene);
+  // Units that made an arrest leave the scene.
+  const dismissed = new Set(lawUpdate.law.dismissed);
+  dismissed.forEach((id) => {
+    const body = scene.vehicles.get(id);
+    if (body) removeVehicleBody(scene.world, body);
+    scene.vehicles.delete(id);
+  });
+  const cleared = dismissed.size > 0 ? { ...stepped, vehicles: stepped.vehicles.filter((v) => !dismissed.has(v.id)) } : stepped;
+  const populated = maintainPopulation(cleared, scene);
   return { ...populated, interaction: interactionOffer(populated.protagonist, populated.vehicles) };
 }
 
@@ -571,8 +680,12 @@ function onlookers(pedestrians: readonly Pedestrian[], vehicles: readonly Vehicl
   return [
     ...pedestrians.map((p): Onlooker => ({ kind: 'pedestrian', id: p.id, eye: { ...p.position, y: PEDESTRIAN_EYE } })),
     ...vehicles
-      .filter((v) => v.driver === 'traffic')
-      .map((v): Onlooker => ({ kind: 'driver', id: v.id, eye: { ...v.position, y: v.position.y + DRIVER_EYE } })),
+      .filter((v) => v.driver === 'traffic' || v.driver === 'police')
+      .map((v): Onlooker => ({
+        kind: v.driver === 'police' ? 'police' : 'driver',
+        id: v.id,
+        eye: { ...v.position, y: v.position.y + DRIVER_EYE },
+      })),
   ];
 }
 

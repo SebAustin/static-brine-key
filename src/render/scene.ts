@@ -66,6 +66,7 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout):
       time += frameSeconds;
       const subject = current.protagonist.position;
       const previousById = new Map(previous.vehicles.map((v) => [v.id, v]));
+      const onCall = new Set(current.police.filter((p) => p.mode !== 'patrol').map((p) => p.vehicleId));
       const present = new Set<number>();
       current.vehicles.forEach((vehicle) => {
         present.add(vehicle.id);
@@ -77,7 +78,7 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout):
         }
         const near = Math.hypot(vehicle.position.x - subject.x, vehicle.position.z - subject.z) < DRAW_DISTANCE;
         model.root.visible = near;
-        if (near) model.update(previousById.get(vehicle.id) ?? vehicle, vehicle, alpha, time);
+        if (near) model.update(previousById.get(vehicle.id) ?? vehicle, vehicle, alpha, time, onCall.has(vehicle.id));
       });
       // Traffic that drove out of range is gone from the simulation: drop its model too.
       cars.forEach((model, id) => {

@@ -20,6 +20,8 @@ export type ProtagonistState =
       readonly position: Vec3;
       readonly heading: number;
       readonly verticalSpeed: number;
+      /** How fast she covered ground last tick (m/s): police can only box her in when she is nearly still. */
+      readonly groundSpeed: number;
       readonly outfit: Outfit;
     };
 

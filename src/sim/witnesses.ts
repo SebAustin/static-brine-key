@@ -1,4 +1,4 @@
-import type { Incident, IncidentKind } from './incident';
+import type { IncidentKind, RamIncident, VehicleTakenIncident } from './incident';
 import type { District } from './layout';
 import type { Vec3 } from './math';
 import { RAPIER } from './physics';
@@ -20,7 +20,7 @@ export interface Report {
   readonly id: number;
   readonly tick: number;
   readonly incidentKind: IncidentKind;
-  readonly witness: { readonly kind: 'pedestrian' | 'driver'; readonly id: number };
+  readonly witness: { readonly kind: 'pedestrian' | 'driver' | 'police'; readonly id: number };
   readonly district: District | null;
   readonly position: Vec3;
   readonly vehicleType: Observed<VehicleType> | null;
@@ -28,9 +28,9 @@ export interface Report {
   readonly outfit: Observed<Outfit> | null;
 }
 
-/** Someone who might see a crime: a pedestrian, or a traffic driver at the wheel. */
+/** Someone who might see a crime: a pedestrian, a traffic driver at the wheel, or a police officer. */
 export interface Onlooker {
-  readonly kind: 'pedestrian' | 'driver';
+  readonly kind: 'pedestrian' | 'driver' | 'police';
   readonly id: number;
   readonly eye: Vec3;
 }
@@ -94,9 +94,12 @@ export interface WitnessResult {
  * Find who saw an Incident and what each of them reports. Deterministic: candidates are taken
  * closest first (ties by kind and id), and every random roll comes from the seeded RNG.
  */
+/** The crimes a bystander can witness. */
+export type WitnessableIncident = VehicleTakenIncident | RamIncident;
+
 export function witness(
   world: RAPIER.World,
-  incident: Incident,
+  incident: WitnessableIncident,
   onFoot: boolean,
   onlookers: readonly Onlooker[],
   nightProgress: number,

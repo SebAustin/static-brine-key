@@ -109,9 +109,26 @@ export const VEHICLE_SPECS = {
     handbrakeRearGrip: 0.3,
     durability: 0.6,
   },
+  /** Brine Key police: quick, tough, and built to shove. Never parked or offered to take. */
+  cruiser: {
+    ...HATCHBACK,
+    mass: 1700,
+    halfExtents: { x: 1.0, y: 0.45, z: 2.4 },
+    wheelRadius: 0.38,
+    topSpeed: 47,
+    engineForce: 10_500,
+    brakeForce: 85,
+    maxSteer: 0.55,
+    highSpeedSteer: 0.4,
+    frontGrip: 2.8,
+    rearGrip: 2.6,
+    handbrakeRearGrip: 0.3,
+    durability: 1.8,
+  },
 } as const satisfies Record<string, VehicleSpec>;
 
 export type VehicleType = keyof typeof VEHICLE_SPECS;
+/** The civilian vehicles: what is parked, what traffic drives, what she can take. */
 export const VEHICLE_TYPES = ['hatchback', 'muscle', 'van', 'scooter'] as const satisfies readonly VehicleType[];
 
 /**

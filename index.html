@@ -12,6 +12,7 @@
       <section id="hud" aria-live="off" aria-label="Night status">
         <span data-hud="night"></span>
         <span data-hud="clock"></span>
+        <span data-hud="money"></span>
         <span data-hud="speed"></span>
         <span data-hud="seen" role="status" hidden>
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
@@ -20,6 +21,17 @@
           </svg>
           Seen
         </span>
+      </section>
+      <section id="heat" aria-label="Heat" data-tone="cold">
+        <div class="chevrons" aria-hidden="true">
+          <svg viewBox="0 0 20 16"><path d="M2 14 L10 3 L18 14 Z" /></svg>
+          <svg viewBox="0 0 20 16"><path d="M2 14 L10 3 L18 14 Z" /></svg>
+          <svg viewBox="0 0 20 16"><path d="M2 14 L10 3 L18 14 Z" /></svg>
+          <svg viewBox="0 0 20 16"><path d="M2 14 L10 3 L18 14 Z" /></svg>
+          <svg viewBox="0 0 20 16"><path d="M2 14 L10 3 L18 14 Z" /></svg>
+        </div>
+        <span data-hud="heat-label" aria-live="polite"></span>
+        <div class="boxed" data-hud="boxed" hidden><span>Boxed in</span><i></i></div>
       </section>
       <section id="location" aria-label="Location">
         <canvas id="minimap" width="200" height="200" aria-label="Minimap"></canvas>
