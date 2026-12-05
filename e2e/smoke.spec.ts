@@ -1,0 +1,42 @@
+import { expect, test } from '@playwright/test';
+
+interface ProbeView {
+  tick: number;
+  x: number;
+  z: number;
+  speed: number;
+}
+
+async function readProbe(page: import('@playwright/test').Page): Promise<ProbeView> {
+  return page.evaluate(() => {
+    const snap = window.__static?.snapshot();
+    if (!snap) throw new Error('Game hook not ready');
+    return { tick: snap.tick, x: snap.probe.position.x, z: snap.probe.position.z, speed: snap.probe.speed };
+  });
+}
+
+test('the game loads, renders a Night and responds to driving input', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+
+  await page.goto('/?seed=1');
+
+  await expect(page.locator('#game')).toBeVisible();
+  // toBeVisible() ignores overlap: make sure nothing (e.g. an error overlay) covers the game.
+  const topmost = await page.evaluate(() => document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.id);
+  expect(topmost).toBe('game');
+  await expect(page.locator('[data-hud="night"]')).toHaveText('Night 1');
+  await expect(page.locator('[data-hud="clock"]')).toHaveText(/^\d{2}:\d{2}$/);
+  await page.waitForFunction(() => (window.__static?.snapshot().tick ?? 0) > 30);
+
+  const before = await readProbe(page);
+  await page.keyboard.down('KeyW');
+  await page.waitForFunction(() => (window.__static?.snapshot().probe.speed ?? 0) > 5);
+  await page.keyboard.up('KeyW');
+  const after = await readProbe(page);
+
+  expect(after.tick).toBeGreaterThan(before.tick);
+  expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeGreaterThan(0.5);
+  await page.screenshot({ path: 'test-results/skeleton-night.png' });
+  expect(errors).toEqual([]);
+});

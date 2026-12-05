@@ -1,0 +1,67 @@
+:root {
+  --colour-ink: #fff4ec;
+  --colour-accent: #ff6b9a;
+  --colour-teal: #2ec4b6;
+  --colour-shadow: rgb(8 20 28 / 70%);
+  --font-hud: 'Trebuchet MS', 'Avenir Next', system-ui, sans-serif;
+  --space-edge: clamp(0.75rem, 0.5rem + 1vw, 1.5rem);
+}
+
+* { box-sizing: border-box; }
+
+/* Author display rules must never override the hidden attribute. */
+[hidden] { display: none !important; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #0f2a3a;
+  color: var(--colour-ink);
+  font-family: var(--font-hud);
+}
+
+#game {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+}
+
+#hud {
+  position: fixed;
+  inset: var(--space-edge) var(--space-edge) auto auto;
+  display: grid;
+  justify-items: end;
+  gap: 0.15rem;
+  pointer-events: none;
+  text-shadow: 0 2px 6px var(--colour-shadow);
+}
+
+[data-hud='night'] {
+  font-size: 0.85rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--colour-accent);
+}
+
+[data-hud='clock'] {
+  font-size: clamp(1.8rem, 1.2rem + 2vw, 2.6rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-hud='speed'] {
+  font-size: 0.95rem;
+  color: var(--colour-teal);
+  font-variant-numeric: tabular-nums;
+}
+
+#fatal {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 2rem;
+  text-align: center;
+  background: #0f2a3a;
+}

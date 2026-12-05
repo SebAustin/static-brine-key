@@ -4,13 +4,13 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-progress (all criteria met except the Vercel deploy and running CI on GitHub, which need a remote and your go-ahead)
 
 - [ ] The game builds with Vite + TypeScript and deploys to Vercel as a public link
-- [ ] The simulation core has no rendering or DOM imports (enforced by a lint rule or build check)
-- [ ] The facade can start a Night from a seed and save, advance a tick given input, return a snapshot, drain Incidents and end the Night
-- [ ] A Vitest test proves determinism: same seed and inputs give identical snapshots
-- [ ] Rendering interpolates between fixed ticks
-- [ ] A Playwright smoke test loads the build and confirms the canvas renders
-- [ ] CI runs unit tests and the smoke test on every push
-- [ ] The README explains how to run the game locally
+- [x] The simulation core has no rendering or DOM imports (enforced by a lint rule or build check)
+- [x] The facade can start a Night from a seed and save, advance a tick given input, return a snapshot, drain Incidents and end the Night
+- [x] A Vitest test proves determinism: same seed and inputs give identical snapshots
+- [x] Rendering interpolates between fixed ticks
+- [x] A Playwright smoke test loads the build and confirms the canvas renders
+- [x] CI runs unit tests and the smoke test on every push
+- [x] The README explains how to run the game locally

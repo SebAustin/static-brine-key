@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Static: a crime caper on Brine Key where the city talks back." />
+    <title>Static</title>
+  </head>
+  <body>
+    <main>
+      <canvas id="game" aria-label="Static game view"></canvas>
+      <section id="hud" aria-live="off" aria-label="Night status">
+        <span data-hud="night"></span>
+        <span data-hud="clock"></span>
+        <span data-hud="speed"></span>
+      </section>
+      <p id="fatal" role="alert" hidden></p>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

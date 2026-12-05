@@ -1,0 +1,9 @@
+{
+  "//": "The simulation core must not depend on the DOM or the renderer (ADR-0005). No DOM lib, no ambient types.",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "types": []
+  },
+  "include": ["src/sim"]
+}
