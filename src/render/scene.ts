@@ -1,21 +1,17 @@
 import {
-  BoxGeometry,
   Color,
   DirectionalLight,
   Fog,
-  GridHelper,
   HemisphereLight,
-  Mesh,
-  MeshLambertMaterial,
   PerspectiveCamera,
-  PlaneGeometry,
   Scene,
   Vector3,
   WebGLRenderer,
 } from 'three';
-import { VEHICLE_SPECS, type Snapshot, type WorldLayout } from '../sim';
+import { headingOf, VEHICLE_SPECS, type Snapshot, type WorldLayout } from '../sim';
 import { createCarModel } from './car-model';
 import { chaseTarget, dampFactor } from './chase-camera';
+import { createIslandView } from './island-view';
 import { skyColour } from './palette';
 
 const CAMERA_FOLLOW_RATE = 7;
@@ -28,27 +24,6 @@ export interface WorldView {
   dispose(): void;
 }
 
-function headingOf(q: { readonly x: number; readonly y: number; readonly z: number; readonly w: number }): number {
-  return Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.x * q.x));
-}
-
-function addLayout(scene: Scene, layout: WorldLayout): void {
-  const size = layout.groundHalfSize * 2;
-  const ground = new Mesh(new PlaneGeometry(size, size), new MeshLambertMaterial({ color: '#2b3a42' }));
-  ground.rotation.x = -Math.PI / 2;
-  scene.add(ground);
-  const grid = new GridHelper(size, size / 5, '#ff6b9a', '#3d5561');
-  grid.position.y = 0.01;
-  scene.add(grid);
-
-  const blockMaterial = new MeshLambertMaterial({ color: '#f4a261' });
-  layout.obstacles.forEach(({ centre, halfExtents, yaw }) => {
-    const block = new Mesh(new BoxGeometry(halfExtents.x * 2, halfExtents.y * 2, halfExtents.z * 2), blockMaterial);
-    block.position.set(centre.x, centre.y, centre.z);
-    block.rotation.y = yaw;
-    scene.add(block);
-  });
-}
 
 /** Presentation only: reads snapshots, never changes the simulation (ADR-0005). */
 export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout): WorldView {
@@ -58,19 +33,20 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout):
   const scene = new Scene();
   const sky = new Color();
   scene.background = sky;
-  scene.fog = new Fog(sky, 80, 320);
+  scene.fog = new Fog(sky, 120, 520);
   scene.add(new HemisphereLight('#ffe3d3', '#203040', 1.4));
   const sun = new DirectionalLight('#ffd1b8', 1.2);
   sun.position.set(-40, 60, -30);
   scene.add(sun);
 
-  addLayout(scene, layout);
+  scene.add(createIslandView(layout));
 
   const spec = VEHICLE_SPECS.hatchback;
   const car = createCarModel(spec);
   scene.add(car.root);
 
-  const camera = new PerspectiveCamera(62, 1, 0.1, 800);
+  // A near plane of 0.5 m (not 0.1) gives the depth buffer far more precision at distance.
+  const camera = new PerspectiveCamera(62, 1, 0.5, 1200);
   const eye = new Vector3();
   const lookAt = new Vector3();
   const goalEye = new Vector3();

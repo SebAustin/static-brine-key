@@ -172,7 +172,7 @@ export function readVehicle(vehicle: VehicleBody, steer: number): VehicleState {
     rotation: { x: r.x, y: r.y, z: r.z, w: r.w },
     speed,
     steer,
-    drifting: Math.hypot(speed, sideSpeed) > DRIFT_MIN_SPEED && sideSpeed > DRIFT_MIN_SIDE_SPEED,
+    drifting: Math.sqrt(speed * speed + sideSpeed * sideSpeed) > DRIFT_MIN_SPEED && sideSpeed > DRIFT_MIN_SIDE_SPEED,
     wheels,
   };
 }

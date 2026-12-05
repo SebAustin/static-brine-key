@@ -1,6 +1,7 @@
 import type { Incident } from './incident';
 import { sanitizeInput, type PlayerInput } from './input';
-import { testGroundLayout, type Spawn, type WorldLayout } from './layout';
+import { brineKey } from './brine-key/generate';
+import type { District, Spawn, WorldLayout } from './layout';
 import { assertPhysicsLoaded, initPhysics } from './physics';
 import { assertValidSave, type Save } from './save';
 import type { VehicleState } from './vehicle';
@@ -20,6 +21,8 @@ export interface Snapshot {
   readonly nightProgress: number;
   /** The vehicle the Protagonist is driving. */
   readonly vehicle: VehicleState;
+  /** The District the Protagonist is in, or null off the island. */
+  readonly district: District | null;
 }
 
 /** What a finished Night hands back: the save for the next Night and every Incident not yet drained. */
@@ -31,7 +34,7 @@ export interface NightResult {
 export interface SimulationOptions {
   readonly seed: number;
   readonly save: Save;
-  /** The static world to build. Defaults to the test ground until Brine Key exists (ticket 03). */
+  /** The static world to build. Defaults to Brine Key; tests pass smaller layouts. */
   readonly layout?: WorldLayout;
   /** Where the Protagonist starts. Defaults to a seeded spawn. Mainly for tests. */
   readonly spawn?: Spawn;
@@ -75,6 +78,7 @@ function toSnapshot(world: WorldState): Snapshot {
     elapsedSeconds: elapsedSeconds(world),
     nightProgress: nightProgress(world),
     vehicle: world.vehicle,
+    district: world.district,
   });
 }
 
@@ -85,7 +89,7 @@ export function createSimulation({ seed, save, layout, spawn }: SimulationOption
   // Defensive copy: the caller may mutate their object after handing it over.
   const startingSave: Save = Object.freeze({ ...save });
 
-  const created = createWorld(seed, startingSave.night, layout ?? testGroundLayout(), spawn);
+  const created = createWorld(seed, startingSave.night, layout ?? brineKey(), spawn);
   const scene = created.scene;
   let world = created.state;
   let current = toSnapshot(world);

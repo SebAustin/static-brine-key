@@ -2,11 +2,11 @@
  * Prints the hatchback's handling numbers on an open road, for tuning VEHICLE_SPECS by feel.
  * Run: pnpm handling
  */
-import { createSimulation, initSimulation, newSave, NEUTRAL_INPUT, TICK_RATE, type PlayerInput, type Snapshot } from '../src/sim';
+import { createSimulation, initSimulation, newSave, NEUTRAL_INPUT, openGroundLayout, TICK_RATE, type PlayerInput, type Snapshot } from '../src/sim';
 
 await initSimulation();
 
-const open = { layout: { groundHalfSize: 3000, obstacles: [] }, spawn: { position: { x: 0, z: 0 }, heading: 0 } };
+const open = { layout: openGroundLayout(3000), spawn: { position: { x: 0, z: 0 }, heading: 0 } };
 const created: ReturnType<typeof createSimulation>[] = [];
 const sim = () => {
   const s = createSimulation({ seed: 1, save: newSave(), ...open });

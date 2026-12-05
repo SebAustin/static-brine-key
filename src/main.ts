@@ -3,8 +3,9 @@ import { advanceClock } from './app/fixed-step';
 import { combineInputs, readConnectedGamepads } from './input/gamepad';
 import { createKeyboardInput } from './input/keyboard';
 import { createWorldView } from './render/scene';
-import { createSimulation, initSimulation, newSave, testGroundLayout, type Snapshot } from './sim';
+import { brineKey, createSimulation, initSimulation, newSave, type Snapshot, type Spawn } from './sim';
 import { createHud } from './ui/hud';
+import { createIslandMaps } from './ui/island-map';
 
 declare global {
   interface Window {
@@ -27,16 +28,33 @@ function showFatal(error: unknown): void {
     'Static hit a problem and stopped. Please reload the page, or try a recent desktop Chrome, Firefox or Safari.';
 }
 
+/** Optional `?spawn=x,z,headingDegrees` start point, for testing and filming. Ignored if malformed. */
+function readSpawn(): Spawn | undefined {
+  const raw = new URLSearchParams(window.location.search).get('spawn');
+  const parts = raw?.split(',').map(Number) ?? [];
+  if (parts.length !== 3 || !parts.every(Number.isFinite)) return undefined;
+  const [x, z, degrees] = parts as [number, number, number];
+  return { position: { x, z }, heading: (degrees * Math.PI) / 180 };
+}
+
 async function start(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#game');
-  const hudRoot = document.querySelector<HTMLElement>('#hud');
-  if (!canvas || !hudRoot) throw new Error('Page markup is missing #game or #hud');
+  const minimap = document.querySelector<HTMLCanvasElement>('#minimap');
+  const fullMap = document.querySelector<HTMLCanvasElement>('#full-map');
+  if (!canvas || !minimap || !fullMap) throw new Error('Page markup is missing a canvas');
 
   await initSimulation();
-  const layout = testGroundLayout();
-  const sim = createSimulation({ seed: readSeed(), save: newSave(), layout });
+  const layout = brineKey();
+  const spawn = readSpawn();
+  const sim = createSimulation({ seed: readSeed(), save: newSave(), layout, ...(spawn ? { spawn } : {}) });
   const view = createWorldView(canvas, layout);
-  const hud = createHud(hudRoot);
+  const hud = createHud(document.body);
+  const maps = createIslandMaps(layout, minimap, fullMap);
+  window.addEventListener('keydown', (event) => {
+    if (event.repeat) return;
+    if (event.code === 'KeyM' && !event.metaKey && !event.ctrlKey) maps.toggleFullMap();
+    if (event.code === 'Escape' && maps.isFullMapOpen) maps.toggleFullMap();
+  });
   const keyboard = createKeyboardInput(window);
 
   const fit = (): void => view.resize(window.innerWidth, window.innerHeight);
@@ -75,6 +93,7 @@ async function start(): Promise<void> {
     const current = sim.snapshot();
     view.render(previous, current, step.alpha, frameSeconds);
     hud.update(current);
+    maps.update(current);
   };
   requestAnimationFrame(frame);
 }

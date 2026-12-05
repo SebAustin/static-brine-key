@@ -151,3 +151,28 @@ describe('simulation facade', () => {
     expect(() => createSimulation({ seed: 1, save: futureSave })).toThrow(/version/);
   });
 });
+
+describe('simulation facade on Brine Key', () => {
+  it('reports which District the Protagonist is in', () => {
+    const marina = createSimulation({
+      seed: 1,
+      save: newSave(),
+      spawn: { position: { x: -470, z: 0 }, heading: 0 },
+    });
+    marina.tick(NEUTRAL_INPUT);
+    expect(marina.snapshot().district).toBe('marina');
+    marina.dispose();
+
+    const strip = createSimulation({ seed: 1, save: newSave(), spawn: { position: { x: 0, z: 0 }, heading: 0 } });
+    strip.tick(NEUTRAL_INPUT);
+    expect(strip.snapshot().district).toBe('motel-strip');
+    strip.dispose();
+  });
+
+  it('starts every Night on a road of Brine Key by default', () => {
+    const sim = createSimulation({ seed: 77, save: newSave() });
+    sim.tick(NEUTRAL_INPUT);
+    expect(sim.snapshot().district).not.toBeNull();
+    sim.dispose();
+  });
+});

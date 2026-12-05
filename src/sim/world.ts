@@ -1,7 +1,7 @@
 import { NIGHT_SECONDS, TICK_SECONDS } from './constants';
 import type { Incident } from './incident';
 import type { PlayerInput } from './input';
-import type { Spawn, WorldLayout } from './layout';
+import { districtAt, type District, type Spawn, type WorldLayout } from './layout';
 import { RAPIER } from './physics';
 import { randomInRange, seedRng } from './rng';
 import { createVehicleBody, driveVehicle, readVehicle, type VehicleBody, type VehicleState } from './vehicle';
@@ -16,6 +16,8 @@ export interface WorldState {
   readonly night: number;
   readonly rngState: number;
   readonly vehicle: VehicleState;
+  /** The District the Protagonist is in, or null off the island (e.g. on a test ground). */
+  readonly district: District | null;
   /** Smoothed steering carried between ticks. */
   readonly steer: number;
   /** Incidents produced since the facade last drained them. */
@@ -29,24 +31,25 @@ export interface WorldState {
 export interface PhysicsScene {
   readonly world: RAPIER.World;
   readonly car: VehicleBody;
+  readonly layout: WorldLayout;
 }
 
-const SPAWN_RADIUS = 20;
 const GRAVITY = { x: 0, y: -9.81, z: 0 };
+const ORIGIN_SPAWN: Spawn = { position: { x: 0, z: 0 }, heading: 0 };
 
-function seededSpawn(rngState: number): { spawn: Spawn; rngState: number } {
-  const x = randomInRange(rngState, -SPAWN_RADIUS, SPAWN_RADIUS);
-  const z = randomInRange(x.state, -SPAWN_RADIUS, SPAWN_RADIUS);
-  const heading = randomInRange(z.state, -Math.PI, Math.PI);
-  return { spawn: { position: { x: x.value, z: z.value }, heading: heading.value }, rngState: heading.state };
+/** Pick the Night's starting point from the layout's spawn points, by seed. */
+function seededSpawn(layout: WorldLayout, rngState: number): { spawn: Spawn; rngState: number } {
+  const roll = randomInRange(rngState, 0, layout.spawnPoints.length);
+  const spawn = layout.spawnPoints[Math.floor(roll.value)] ?? ORIGIN_SPAWN;
+  return { spawn, rngState: roll.state };
 }
 
 function buildScene(layout: WorldLayout, spawn: Spawn): PhysicsScene {
   const world = new RAPIER.World(GRAVITY);
   world.timestep = TICK_SECONDS;
 
-  const g = layout.groundHalfSize;
-  world.createCollider(RAPIER.ColliderDesc.cuboid(g, 0.5, g).setTranslation(0, -0.5, 0).setFriction(0.9));
+  const { halfX, halfZ } = layout.bounds;
+  world.createCollider(RAPIER.ColliderDesc.cuboid(halfX, 0.5, halfZ).setTranslation(0, -0.5, 0).setFriction(0.9));
 
   layout.obstacles.forEach(({ centre, halfExtents, yaw }) => {
     world.createCollider(
@@ -57,7 +60,7 @@ function buildScene(layout: WorldLayout, spawn: Spawn): PhysicsScene {
     );
   });
 
-  return { world, car: createVehicleBody(world, VEHICLE_SPECS.hatchback, spawn) };
+  return { world, layout, car: createVehicleBody(world, VEHICLE_SPECS.hatchback, spawn) };
 }
 
 export function createWorld(
@@ -66,15 +69,17 @@ export function createWorld(
   layout: WorldLayout,
   spawnOverride?: Spawn,
 ): { state: WorldState; scene: PhysicsScene } {
-  const seeded = seededSpawn(seedRng(seed));
+  const seeded = seededSpawn(layout, seedRng(seed));
   const scene = buildScene(layout, spawnOverride ?? seeded.spawn);
+  const vehicle = readVehicle(scene.car, 0);
   return {
     scene,
     state: {
       tick: 0,
       night,
       rngState: seeded.rngState,
-      vehicle: readVehicle(scene.car, 0),
+      vehicle,
+      district: districtAt(layout, vehicle.position.x, vehicle.position.z),
       steer: 0,
       pendingIncidents: [],
     },
@@ -88,7 +93,14 @@ export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerI
   // is what lets the car settle onto its suspension.
   const steer = driveVehicle(scene.car, input, state.steer, TICK_SECONDS);
   scene.world.step();
-  return { ...state, tick: state.tick + 1, steer, vehicle: readVehicle(scene.car, steer) };
+  const vehicle = readVehicle(scene.car, steer);
+  return {
+    ...state,
+    tick: state.tick + 1,
+    steer,
+    vehicle,
+    district: districtAt(scene.layout, vehicle.position.x, vehicle.position.z),
+  };
 }
 
 export function elapsedSeconds(state: WorldState): number {

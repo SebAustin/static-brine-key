@@ -1,5 +1,6 @@
 import {
   createSimulation,
+  openGroundLayout,
   newSave,
   NEUTRAL_INPUT,
   type PlayerInput,
@@ -13,7 +14,7 @@ export const BRAKE: PlayerInput = { ...NEUTRAL_INPUT, brake: 1 };
 
 /** A huge empty plane with the car at the origin facing +z: room to reach top speed. */
 export const OPEN_ROAD: Pick<SimulationOptions, 'layout' | 'spawn'> = {
-  layout: { groundHalfSize: 3000, obstacles: [] },
+  layout: openGroundLayout(3000),
   spawn: { position: { x: 0, z: 0 }, heading: 0 },
 };
 

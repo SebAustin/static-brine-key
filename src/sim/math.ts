@@ -47,3 +47,8 @@ export function dot(a: Vec3, b: Vec3): number {
 export function yawQuat(angle: number): Quat {
   return { x: 0, y: Math.sin(angle / 2), z: 0, w: Math.cos(angle / 2) };
 }
+
+/** Heading in radians about +y (0 faces +z) from a rotation quaternion, ignoring pitch and roll. */
+export function headingOf(q: Quat): number {
+  return Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.x * q.x));
+}

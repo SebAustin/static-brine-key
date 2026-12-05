@@ -28,6 +28,8 @@ test('the game loads, renders a Night and responds to driving input', async ({ p
   await expect(page.locator('[data-hud="night"]')).toHaveText('Night 1');
   await expect(page.locator('[data-hud="clock"]')).toHaveText(/^\d{2}:\d{2}$/);
   await page.waitForFunction(() => (window.__static?.snapshot().tick ?? 0) > 30);
+  await expect(page.locator('#minimap')).toBeVisible();
+  await expect(page.locator('[data-hud="district"]')).toHaveText(/^(Marina|Motel Strip|Causeway|Backroads)$/);
 
   const before = await readProbe(page);
   await page.keyboard.down('KeyW');
@@ -37,6 +39,18 @@ test('the game loads, renders a Night and responds to driving input', async ({ p
 
   expect(after.tick).toBeGreaterThan(before.tick);
   expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeGreaterThan(0.5);
-  await page.screenshot({ path: 'test-results/skeleton-night.png' });
+  await page.screenshot({ path: 'test-results/driving.png' });
   expect(errors).toEqual([]);
+});
+
+test('the full map opens with M and closes with Escape', async ({ page }) => {
+  await page.goto('/?seed=1');
+  await page.waitForFunction(() => (window.__static?.snapshot().tick ?? 0) > 10);
+  const map = page.locator('#full-map');
+  await expect(map).toBeHidden();
+  await page.keyboard.press('KeyM');
+  await expect(map).toBeVisible();
+  await page.screenshot({ path: 'test-results/full-map.png' });
+  await page.keyboard.press('Escape');
+  await expect(map).toBeHidden();
 });

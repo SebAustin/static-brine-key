@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { initSimulation, NEUTRAL_INPUT, TICK_RATE, VEHICLE_SPECS } from '../../src/sim';
+import { initSimulation, NEUTRAL_INPUT, openGroundLayout, TICK_RATE, VEHICLE_SPECS, type Obstacle } from '../../src/sim';
 import {
   angleBetween,
   BRAKE,
@@ -21,6 +21,10 @@ beforeAll(async () => {
 });
 
 afterEach(disposeSims);
+
+function withWall(half: number, wall: Pick<Obstacle, 'centre' | 'halfExtents'>) {
+  return { ...openGroundLayout(half), obstacles: [{ kind: 'wall' as const, yaw: 0, ...wall }] };
+}
 
 describe('arcade driving', () => {
   it('settles on its wheels and stays put without input', () => {
@@ -111,10 +115,7 @@ describe('arcade driving', () => {
     const wallZ = 40;
     const wallHalfDepth = 1;
     const sim = newSim({
-      layout: {
-        groundHalfSize: 200,
-        obstacles: [{ centre: { x: 0, y: 2, z: wallZ }, halfExtents: { x: 30, y: 2, z: wallHalfDepth }, yaw: 0 }],
-      },
+      layout: withWall(200, { centre: { x: 0, y: 2, z: wallZ }, halfExtents: { x: 30, y: 2, z: wallHalfDepth } }),
     });
     hold(sim, NEUTRAL_INPUT, SECOND);
     const run = hold(sim, THROTTLE, 8 * SECOND);
@@ -126,10 +127,7 @@ describe('arcade driving', () => {
   it('does not tunnel through a thin wall at top speed', () => {
     const wallZ = 400;
     const sim = newSim({
-      layout: {
-        groundHalfSize: 600,
-        obstacles: [{ centre: { x: 0, y: 2, z: wallZ }, halfExtents: { x: 40, y: 2, z: 0.1 }, yaw: 0 }],
-      },
+      layout: withWall(600, { centre: { x: 0, y: 2, z: wallZ }, halfExtents: { x: 40, y: 2, z: 0.1 } }),
     });
     hold(sim, NEUTRAL_INPUT, SECOND);
     const run = hold(sim, THROTTLE, 16 * SECOND);

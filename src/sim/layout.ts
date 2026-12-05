@@ -1,18 +1,41 @@
 import type { Vec2, Vec3 } from './math';
 
-/** A solid, axis-aligned-then-yawed box in the world, such as a building or a wall. */
+/** Brine Key's four areas, each with its own character and chase style (see GLOSSARY.md). */
+export const DISTRICTS = ['marina', 'motel-strip', 'causeway', 'backroads'] as const;
+export type District = (typeof DISTRICTS)[number];
+
+/** An axis-aligned rectangle on the ground plane. */
+export interface Rect {
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minZ: number;
+  readonly maxZ: number;
+}
+
+export type ObstacleKind = 'building' | 'tree' | 'shed' | 'wall';
+
+/** A solid box in the world: a building, tree, shed wall, sea wall or rail. */
 export interface Obstacle {
+  readonly kind: ObstacleKind;
   readonly centre: Vec3;
   readonly halfExtents: Vec3;
   /** Radians about +y. */
   readonly yaw: number;
 }
 
-/** The static shape of the world the simulation is built from. Brine Key replaces the test ground in ticket 03. */
-export interface WorldLayout {
-  /** The ground is a square from -groundHalfSize to +groundHalfSize on x and z. */
-  readonly groundHalfSize: number;
-  readonly obstacles: readonly Obstacle[];
+export type Surface = 'asphalt' | 'dirt' | 'bridge';
+
+/** A straight stretch of road, `width` metres wide, centred on the line from `from` to `to`. */
+export interface Road {
+  readonly from: Vec2;
+  readonly to: Vec2;
+  readonly width: number;
+  readonly surface: Surface;
+}
+
+export interface DistrictArea {
+  readonly district: District;
+  readonly area: Rect;
 }
 
 export interface Spawn {
@@ -21,16 +44,50 @@ export interface Spawn {
   readonly heading: number;
 }
 
-/** A flat proving ground with a ring of blocks to drive around, clear of the spawn area. */
+/** The static shape of the world the simulation is built from. */
+export interface WorldLayout {
+  /** The ground spans -halfX..halfX and -halfZ..halfZ. */
+  readonly bounds: { readonly halfX: number; readonly halfZ: number };
+  readonly obstacles: readonly Obstacle[];
+  readonly roads: readonly Road[];
+  /** Water is drawn, and kept out by walls in `obstacles`. */
+  readonly water: readonly Rect[];
+  readonly districts: readonly DistrictArea[];
+  /** Places a Night may start, chosen by seed. */
+  readonly spawnPoints: readonly Spawn[];
+}
+
+export function contains(rect: Rect, x: number, z: number): boolean {
+  return x >= rect.minX && x <= rect.maxX && z >= rect.minZ && z <= rect.maxZ;
+}
+
+/** The District at a point, or null outside every District (e.g. on a test ground). */
+export function districtAt(layout: WorldLayout, x: number, z: number): District | null {
+  return layout.districts.find(({ area }) => contains(area, x, z))?.district ?? null;
+}
+
+/** A flat proving ground with a ring of blocks to drive around: for tests and tuning. */
 export function testGroundLayout(): WorldLayout {
   const ring = Array.from({ length: 12 }, (_, i): Obstacle => {
     const angle = (i / 12) * Math.PI * 2;
     return {
+      kind: 'building',
       centre: { x: Math.sin(angle) * 90, y: 3, z: Math.cos(angle) * 90 },
       halfExtents: { x: 6, y: 3, z: 6 },
       yaw: angle,
     };
   });
-  const wall: Obstacle = { centre: { x: 0, y: 1, z: 160 }, halfExtents: { x: 60, y: 1, z: 1 }, yaw: 0 };
-  return { groundHalfSize: 250, obstacles: [...ring, wall] };
+  return {
+    bounds: { halfX: 250, halfZ: 250 },
+    obstacles: ring,
+    roads: [],
+    water: [],
+    districts: [],
+    spawnPoints: [{ position: { x: 0, z: 0 }, heading: 0 }],
+  };
+}
+
+/** An empty plane of the given half-size: for tests that need room. */
+export function openGroundLayout(half: number): WorldLayout {
+  return { bounds: { halfX: half, halfZ: half }, obstacles: [], roads: [], water: [], districts: [], spawnPoints: [] };
 }
