@@ -2,6 +2,8 @@ import type { Incident } from './incident';
 import { sanitizeInput, type PlayerInput } from './input';
 import { brineKey } from './brine-key/generate';
 import type { InteractionOffer } from './interaction';
+import { viewOf, type PedestrianView } from './pedestrians';
+import type { PopulationOptions } from './population';
 import type { District, Spawn, WorldLayout } from './layout';
 import type { ProtagonistState } from './protagonist';
 import { assertPhysicsLoaded, initPhysics } from './physics';
@@ -27,6 +29,8 @@ export interface Snapshot {
   readonly vehicle: VehicleState | null;
   /** Every vehicle in the world, including hers. */
   readonly vehicles: readonly VehicleState[];
+  /** People on the pavements nearby. */
+  readonly pedestrians: readonly PedestrianView[];
   /** What pressing interact would do now (get in, take a vehicle), or null. */
   readonly interaction: InteractionOffer;
   /** The District the Protagonist is in, or null off the island. */
@@ -48,6 +52,8 @@ export interface SimulationOptions {
   readonly spawn?: Spawn;
   /** The vehicle she starts in. Defaults to her own teal hatchback. Mainly for tests. */
   readonly startingVehicle?: StartingVehicle;
+  /** Explicit traffic and pedestrians, or none (`ambient: false`). Mainly for tests. */
+  readonly population?: PopulationOptions;
 }
 
 /**
@@ -93,19 +99,24 @@ function toSnapshot(world: WorldState): Snapshot {
         ? (world.vehicles.find((v) => v.id === (world.protagonist as { vehicleId: number }).vehicleId) ?? null)
         : null,
     vehicles: world.vehicles,
+    pedestrians: world.pedestrians.map(viewOf),
     interaction: world.interaction,
     district: world.district,
   });
 }
 
-export function createSimulation({ seed, save, layout, spawn, startingVehicle }: SimulationOptions): Simulation {
+export function createSimulation({ seed, save, layout, spawn, startingVehicle, population }: SimulationOptions): Simulation {
   assertPhysicsLoaded();
   if (!Number.isFinite(seed)) throw new Error(`Invalid seed: ${String(seed)}`);
   assertValidSave(save);
   // Defensive copy: the caller may mutate their object after handing it over.
   const startingSave: Save = Object.freeze({ ...save });
 
-  const created = createWorld(seed, startingSave.night, layout ?? brineKey(), spawn, startingVehicle);
+  const created = createWorld(seed, startingSave.night, layout ?? brineKey(), {
+    ...(spawn ? { spawn } : {}),
+    ...(startingVehicle ? { startingVehicle } : {}),
+    ...(population ? { population } : {}),
+  });
   const scene = created.scene;
   let world = created.state;
   let current = toSnapshot(world);

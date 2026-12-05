@@ -6,7 +6,7 @@ Static is a stylised low-poly 3D browser game built for the [Ultimate AI Game Ha
 
 **▶ Play: https://static-brine-key.vercel.app** (desktop browser)
 
-> **Status:** early build (ticket 04). Rosa drives, gets out on foot and takes any of about 95 parked cars on a grey-box Brine Key. There are four vehicle types, and damage leaves a car smoking and eventually stalled. A minimap and a full map show the island while the Night clock runs.
+> **Status:** early build (ticket 05). Rosa drives, gets out on foot, and takes parked cars or carjacks stopped traffic on a grey-box Brine Key. Traffic and pedestrians fill the streets around her. There are four vehicle types, and damage leaves a car smoking and eventually stalled.
 
 | Action | Keyboard | Gamepad |
 |---|---|---|
@@ -51,6 +51,8 @@ The game is split in two (see [ADR-0005](docs/adr/0005-simulation-core-separate-
 
 There are four **vehicle types** (hatchback, muscle car, van, scooter) with different acceleration, top speed, grip and durability. All of them have their centre of mass at the floor of the chassis, for arcade stability. Damage comes from sudden changes in velocity between ticks, which is deterministic and needs no physics event queue. Damaged engines lose power, and wrecked ones stall. On foot, Rosa is a capsule moved by Rapier's character controller. Taking a civilian vehicle records a `vehicle-taken` **Incident** with its type, colour and District, ready for Witnesses and Broadcasts. Parked cars sleep in Rapier and cost nothing until something hits them.
 
+**Living streets.** A road graph (`src/sim/road-graph.ts`) splits Brine Key's roads at every junction. **Traffic** cars are the same physics vehicles the player drives. A deterministic AI driver (`src/sim/traffic.ts`) gives them inputs. It follows the right-hand lane by pure pursuit, keeps to a speed limit per District, slows for turns, and stops at junctions, where right of way is first come, first served. It also keeps a safe gap to anything ahead. **Pedestrians** (`src/sim/pedestrians.ts`) are lightweight agents with no physics. They walk the pavements and dive back to the building line when a fast car bears down, so the game stays PG-13. Both exist only in a ring around Rosa, with density set per District. At full Motel Strip density a tick plus its snapshot costs about 0.36 ms. Language models play no part in any of this behaviour (ADR-0006).
+
 Everything the game does goes through the **simulation facade**: start a Night from a seed and save, `tick(input)`, `snapshot()`, `drainIncidents()`, `endNight()`. Tests use the same facade, so a seed plus an input sequence always reproduces the same Night.
 
 Design docs: [glossary](GLOSSARY.md) · [decision records](docs/adr/) · [spec and tickets](.scratch/static/).
@@ -61,7 +63,7 @@ This table grows as the build progresses. The hackathon requires it.
 
 | Tool / model | What it did |
 |---|---|
-| Claude Code (Claude Opus 5.5) | Design interview, glossary, ADRs, spec and tickets. Wrote the simulation core, renderer, tests and CI (ticket 01), the arcade vehicle model, gamepad input and chase camera (ticket 02), the Brine Key generator, island renderer and maps (ticket 03), and on-foot play, vehicle types, damage and parking (ticket 04). Tuned handling against a scripted handling report |
+| Claude Code (Claude Opus 5.5) | Design interview, glossary, ADRs, spec and tickets. Wrote the simulation core, renderer, tests and CI (ticket 01), the arcade vehicle model, gamepad input and chase camera (ticket 02), the Brine Key generator, island renderer and maps (ticket 03), on-foot play, vehicle types, damage and parking (ticket 04), and the road graph, traffic AI and pedestrians (ticket 05). Tuned handling against a scripted handling report |
 
 ## Licence
 

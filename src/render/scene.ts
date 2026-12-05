@@ -10,6 +10,7 @@ import {
 } from 'three';
 import { headingOf, VEHICLE_SPECS, type Snapshot, type WorldLayout } from '../sim';
 import { createCarModel, type CarModel } from './car-model';
+import { createPedestrianLayer } from './pedestrian-view';
 import { createProtagonistModel } from './protagonist-model';
 import { chaseTarget, dampFactor } from './chase-camera';
 import { createIslandView } from './island-view';
@@ -48,6 +49,8 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout):
   const cars = new Map<number, CarModel>();
   const rosa = createProtagonistModel();
   scene.add(rosa.root);
+  const people = createPedestrianLayer();
+  scene.add(people.root);
   let time = 0;
 
   // A near plane of 0.5 m (not 0.1) gives the depth buffer far more precision at distance.
@@ -62,7 +65,10 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout):
     render(previous, current, alpha, frameSeconds) {
       time += frameSeconds;
       const subject = current.protagonist.position;
+      const previousById = new Map(previous.vehicles.map((v) => [v.id, v]));
+      const present = new Set<number>();
       current.vehicles.forEach((vehicle) => {
+        present.add(vehicle.id);
         let model = cars.get(vehicle.id);
         if (!model) {
           model = createCarModel(vehicle);
@@ -71,8 +77,15 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout):
         }
         const near = Math.hypot(vehicle.position.x - subject.x, vehicle.position.z - subject.z) < DRAW_DISTANCE;
         model.root.visible = near;
-        if (near) model.update(previous.vehicles[vehicle.id] ?? vehicle, vehicle, alpha, time);
+        if (near) model.update(previousById.get(vehicle.id) ?? vehicle, vehicle, alpha, time);
       });
+      // Traffic that drove out of range is gone from the simulation: drop its model too.
+      cars.forEach((model, id) => {
+        if (present.has(id)) return;
+        scene.remove(model.root);
+        cars.delete(id);
+      });
+      people.update(previous.pedestrians, current.pedestrians, alpha);
       rosa.update(previous.protagonist, current.protagonist, alpha);
 
       const driving = current.vehicle;

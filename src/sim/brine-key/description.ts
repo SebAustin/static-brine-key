@@ -85,13 +85,18 @@ export const HIDING_SPOTS: readonly { x: number; z: number; opening: 'north' | '
 const NORTH = 0;
 const WEST = Math.PI / 2;
 
+/**
+ * Starting points, each in the right-hand lane for its heading (not on the centre line, which
+ * would block traffic both ways). Facing north the right-hand lane is at lower x; facing west
+ * (+x) it is at higher z.
+ */
 export const SPAWN_POINTS: readonly Spawn[] = [
-  { position: { x: -200, z: 0 }, heading: WEST },
-  { position: { x: -470, z: -50 }, heading: NORTH },
-  { position: { x: 20, z: 200 }, heading: NORTH },
-  { position: { x: 420, z: 100 }, heading: NORTH },
-  { position: { x: 400, z: -95 }, heading: WEST },
-  { position: { x: -100, z: -300 }, heading: NORTH },
+  { position: { x: -200, z: 4.5 }, heading: WEST },
+  { position: { x: -471.75, z: -50 }, heading: NORTH },
+  { position: { x: 17, z: 200 }, heading: NORTH },
+  { position: { x: 418, z: 100 }, heading: NORTH },
+  { position: { x: 400, z: -92 }, heading: WEST },
+  { position: { x: -103, z: -300 }, heading: NORTH },
 ];
 
 /** How each District fills the land between its roads. */

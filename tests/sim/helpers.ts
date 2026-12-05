@@ -22,8 +22,15 @@ export const OPEN_ROAD: Pick<SimulationOptions, 'layout' | 'spawn'> = {
 const live: Simulation[] = [];
 
 /** Create a simulation that is disposed automatically after the test (see disposeSims). */
-export function newSim(options: Partial<SimulationOptions> = {}): Simulation {
-  const sim = createSimulation({ seed: 1, save: newSave(), ...OPEN_ROAD, ...options });
+/**
+ * Pass `layout: undefined` to get the real Brine Key. Test layouts get no ambient population
+ * unless they ask for it, so physics tests are not disturbed by passing traffic.
+ */
+export function newSim(
+  options: Omit<Partial<SimulationOptions>, 'layout'> & { layout?: SimulationOptions['layout'] | undefined } = {},
+): Simulation {
+  const merged = { seed: 1, save: newSave(), ...OPEN_ROAD, ...options };
+  const sim = createSimulation(merged.layout === undefined ? (({ layout: _, ...rest }) => rest)(merged) : merged);
   live.push(sim);
   return sim;
 }

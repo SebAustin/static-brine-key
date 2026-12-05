@@ -10,6 +10,7 @@ import {
   WATER,
   type BlockStyle,
 } from './description';
+import { kerbParkingOffset } from '../road-graph';
 import { expand, rectsOverlap, roadToRectDistance, subtractIntervals } from './geometry';
 
 /** Brine Key is the same island every Night: generation always uses this seed. */
@@ -25,7 +26,6 @@ const SHED = { width: 7, depth: 9, height: 3.2, wall: 0.4 };
 const PARKING_SEED = 0x9a4c1d;
 const PARKING_STEP = 85;
 const PARKING_KEEP = 0.55;
-const KERB_INSET = 1.3;
 const JUNCTION_CLEARANCE = 10;
 const SPAWN_CLEARANCE = 25;
 
@@ -180,7 +180,7 @@ function distanceToRoadLine(x: number, z: number, road: Road): number {
  * Civilian cars parked at the kerb along straight roads, alternating sides, away from junctions,
  * spawn points and each other. Bridges stay clear.
  */
-function parkingSpots(roads: readonly Road[]): ParkingSpot[] {
+function parkingSpots(roads: readonly Road[], obstacles: readonly Obstacle[]): ParkingSpot[] {
   const random = createRandom(PARKING_SEED);
   return roads
     .filter((road) => road.surface !== 'bridge')
@@ -196,14 +196,24 @@ function parkingSpots(roads: readonly Road[]): ParkingSpot[] {
         const keep = random() < PARKING_KEEP;
         const side = (roadIndex + Math.round(along / PARKING_STEP)) % 2 === 0 ? 1 : -1;
         if (!keep) continue;
-        const inset = road.width / 2 - KERB_INSET;
+        const inset = kerbParkingOffset(road);
         const x = road.from.x + ux * along + -uz * inset * side;
         const z = road.from.z + uz * along + ux * inset * side;
         const nearJunction = roads.some(
           (other) => other !== road && distanceToRoadLine(x, z, other) < other.width / 2 + JUNCTION_CLEARANCE,
         );
         const nearSpawn = SPAWN_POINTS.some((p) => (p.position.x - x) ** 2 + (p.position.z - z) ** 2 < SPAWN_CLEARANCE ** 2);
-        if (nearJunction || nearSpawn) continue;
+        // The car's footprint (generous, any type) must not touch a building, tree or shed.
+        const footprint = expand({ minX: x, maxX: x, minZ: z, maxZ: z }, 2.8);
+        const blocked = obstacles.some((o) =>
+          rectsOverlap(footprint, {
+            minX: o.centre.x - o.halfExtents.x,
+            maxX: o.centre.x + o.halfExtents.x,
+            minZ: o.centre.z - o.halfExtents.z,
+            maxZ: o.centre.z + o.halfExtents.z,
+          }),
+        );
+        if (nearJunction || nearSpawn || blocked) continue;
         spots.push({ spawn: { position: { x, z }, heading } });
       }
       return spots;
@@ -219,14 +229,15 @@ export function generateBrineKey(): WorldLayout {
   const blocks = DISTRICT_AREAS.flatMap(({ district, area }) =>
     BLOCK_STYLES[district].flatMap((style) => fillArea(area, style, random, placed)),
   );
+  const obstacles = [...perimeterWalls(), ...waterWalls(WATER, ROADS), ...sheds.flatMap((s) => s.walls), ...blocks];
   return {
     bounds: BOUNDS,
     roads: ROADS,
     water: WATER,
     districts: DISTRICT_AREAS,
     spawnPoints: SPAWN_POINTS,
-    parkingSpots: parkingSpots(ROADS),
-    obstacles: [...perimeterWalls(), ...waterWalls(WATER, ROADS), ...sheds.flatMap((s) => s.walls), ...blocks],
+    parkingSpots: parkingSpots(ROADS, obstacles),
+    obstacles,
   };
 }
 

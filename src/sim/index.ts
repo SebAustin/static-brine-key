@@ -4,6 +4,8 @@ export { newSave, type Save } from './save';
 export type { Incident, VehicleTakenIncident } from './incident';
 export type { InteractionOffer } from './interaction';
 export type { ProtagonistState } from './protagonist';
+export type { PedestrianView } from './pedestrians';
+export type { PopulationOptions } from './population';
 export { headingOf, type Quat, type Vec2, type Vec3 } from './math';
 export {
   DISTRICTS,
@@ -22,7 +24,7 @@ export {
   type WorldLayout,
 } from './layout';
 export { brineKey, generateBrineKey } from './brine-key/generate';
-export { wheelMountPoints, type VehicleOwner, type VehicleState, type WheelState } from './vehicle';
+export { wheelMountPoints, type VehicleDriver, type VehicleOwner, type VehicleState, type WheelState } from './vehicle';
 export {
   VEHICLE_COLOURS,
   VEHICLE_SPECS,

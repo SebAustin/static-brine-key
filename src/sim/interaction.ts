@@ -67,6 +67,8 @@ export interface InteractionResult {
   readonly vehicles: readonly VehicleState[];
   readonly foot: FootBody | null;
   readonly incidents: readonly Incident[];
+  /** A traffic driver she pulled from their car: they bolt from this spot. */
+  readonly ejectedDriver: { readonly vehicleId: number; readonly at: Vec3 } | null;
 }
 
 /** Apply one press of interact: get out, get in, or take a vehicle. Returns unchanged state if nothing applies. */
@@ -78,7 +80,7 @@ export function interact(
   vehicles: readonly VehicleState[],
   foot: FootBody | null,
 ): InteractionResult {
-  const unchanged: InteractionResult = { protagonist, vehicles, foot, incidents: [] };
+  const unchanged: InteractionResult = { protagonist, vehicles, foot, incidents: [], ejectedDriver: null };
 
   if (protagonist.mode === 'driving') {
     const car = vehicles.find((v) => v.id === protagonist.vehicleId);
@@ -87,15 +89,19 @@ export function interact(
     if (!at) return unchanged;
     return {
       protagonist: { mode: 'on-foot', position: at, heading: headingOf(car.rotation), verticalSpeed: 0 },
-      vehicles,
+      vehicles: vehicles.map((v) => (v.id === car.id ? { ...v, driver: null } : v)),
       foot: createFootBody(world, at),
       incidents: [],
+      ejectedDriver: null,
     };
   }
 
   const offer = interactionOffer(protagonist, vehicles);
   const target = offer && vehicles.find((v) => v.id === offer.vehicleId);
   if (!offer || !target) return unchanged;
+  // A traffic driver bolts from the driver's side; she gets in from wherever she stands.
+  const ejectedDriver =
+    target.driver === 'traffic' ? { vehicleId: target.id, at: exitSpot(world, target) ?? target.position } : null;
   if (foot) removeFootBody(world, foot);
 
   const incidents: Incident[] =
@@ -114,8 +120,11 @@ export function interact(
       : [];
   return {
     protagonist: { mode: 'driving', vehicleId: target.id, position: target.position, heading: headingOf(target.rotation) },
-    vehicles: vehicles.map((v) => (v.id === target.id && offer.kind === 'take' ? { ...v, taken: true } : v)),
+    vehicles: vehicles.map((v) =>
+      v.id === target.id ? { ...v, driver: 'protagonist' as const, taken: v.taken || offer.kind === 'take' } : v,
+    ),
     foot: null,
     incidents,
+    ejectedDriver,
   };
 }

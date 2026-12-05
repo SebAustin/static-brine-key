@@ -17,6 +17,9 @@ export interface WheelState {
 /** Whose vehicle it is: the Protagonist's own car, or anyone else's. */
 export type VehicleOwner = 'protagonist' | 'civilian';
 
+/** Who is at the wheel right now. */
+export type VehicleDriver = 'protagonist' | 'traffic' | null;
+
 /** The fixed facts about a vehicle, as a Witness would describe it. */
 export interface VehicleIdentity {
   readonly id: number;
@@ -27,8 +30,12 @@ export interface VehicleIdentity {
 
 /** What the rest of the game may know about a vehicle after a tick. */
 export interface VehicleState extends VehicleIdentity {
+  /** Who is driving it, if anyone. */
+  readonly driver: VehicleDriver;
   /** True once the Protagonist has taken this (civilian) vehicle this Night. */
   readonly taken: boolean;
+  /** Tick it appeared: it drops onto its suspension, which is not a crash. */
+  readonly spawnedAt: number;
   /** 0 (pristine) to 1 (wrecked). */
   readonly damage: number;
   /** A wrecked vehicle's engine no longer drives it. */
@@ -123,6 +130,12 @@ export function wheelMountPoints(spec: VehicleSpec): readonly Vec3[] {
   ];
 }
 
+/** Remove a vehicle (e.g. traffic that has driven out of range) and its controller from the world. */
+export function removeVehicleBody(world: RAPIER.World, vehicle: VehicleBody): void {
+  world.removeVehicleController(vehicle.controller);
+  world.removeRigidBody(vehicle.body);
+}
+
 /** Signed forward speed along the chassis's own forward axis. */
 function forwardSpeed(vehicle: VehicleBody): number {
   return dot(vehicle.body.linvel(), rotate(vehicle.body.rotation(), FORWARD));
@@ -206,7 +219,9 @@ export function parkVehicle(vehicle: VehicleBody, steer: number, dt: number): nu
 
 /** Gameplay facts carried between ticks for one vehicle (physics holds the rest). */
 export interface VehicleRecord extends VehicleIdentity {
+  readonly driver: VehicleDriver;
   readonly taken: boolean;
+  readonly spawnedAt: number;
   readonly damage: number;
   readonly steer: number;
 }
@@ -232,7 +247,9 @@ export function readVehicle(vehicle: VehicleBody, record: VehicleRecord): Vehicl
     type: record.type,
     colour: record.colour,
     owner: record.owner,
+    driver: record.driver,
     taken: record.taken,
+    spawnedAt: record.spawnedAt,
     damage: record.damage,
     stalled: record.damage >= 1,
     velocity: { x: velocity.x, y: velocity.y, z: velocity.z },

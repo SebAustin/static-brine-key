@@ -208,13 +208,18 @@ describe('Brine Key parking', () => {
     });
   });
 
-  it('parks them at the kerb, along the road, clear of buildings and away from junctions and spawns', () => {
+  it('parks them half on the kerb, along the road, clear of buildings and away from junctions and spawns', () => {
     const faults: string[] = [];
     spots.forEach(({ spawn }) => {
       const { x, z } = spawn.position;
-      const on = island.roads.filter((road) => distanceToRoad(x, z, road) <= road.width / 2);
-      if (on.length !== 1) faults.push(`${x},${z} on ${on.length} roads`);
-      const room: Rect = { minX: x - 2.5, maxX: x + 2.5, minZ: z - 2.5, maxZ: z + 2.5 };
+      const on = island.roads.filter((road) => distanceToRoad(x, z, road) <= road.width / 2 + 0.5);
+      if (on.length !== 1) faults.push(`${x},${z} beside ${on.length} roads`);
+      // A car-sized footprint along the road.
+      const along = Math.abs(Math.sin(spawn.heading)) > 0.5 ? 'x' : 'z';
+      const room: Rect =
+        along === 'x'
+          ? { minX: x - 2.7, maxX: x + 2.7, minZ: z - 1.1, maxZ: z + 1.1 }
+          : { minX: x - 1.1, maxX: x + 1.1, minZ: z - 2.7, maxZ: z + 2.7 };
       if (island.obstacles.some((o) => overlaps(footprint(o), room))) faults.push(`${x},${z} blocked`);
       if (island.spawnPoints.some((p) => Math.hypot(p.position.x - x, p.position.z - z) < 20)) faults.push(`${x},${z} near spawn`);
       const road = on[0];
