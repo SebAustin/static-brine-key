@@ -1,5 +1,5 @@
 import { NIGHT_SECONDS, TICK_SECONDS } from './constants';
-import type { Incident } from './incident';
+import type { Incident, RamIncident } from './incident';
 import type { PlayerInput } from './input';
 import { interact, interactionOffer, type InteractionOffer } from './interaction';
 import { districtAt, type District, type ParkingSpot, type Spawn, type WorldLayout } from './layout';
@@ -20,6 +20,7 @@ import {
   type TrafficSpawn,
 } from './population';
 import { footPosition, walk, type FootBody, type ProtagonistState } from './protagonist';
+import { witness, type Onlooker, type Report } from './witnesses';
 import { randomInRange, seedRng } from './rng';
 import { roadGraphFor, type RoadGraph } from './road-graph';
 import {
@@ -68,6 +69,13 @@ export interface WorldState {
   readonly interactHeld: boolean;
   /** Incidents produced since the facade last drained them. */
   readonly pendingIncidents: readonly Incident[];
+  /** Every Report filed by a Witness this Night, oldest first. */
+  readonly reports: readonly Report[];
+  readonly nextReportId: number;
+  /** Tick of the last crime someone saw, for the on-screen "seen" flag. */
+  readonly lastWitnessedTick: number;
+  /** Recent rams, so one crash counts once (vehicle id → tick). */
+  readonly recentRams: readonly { readonly victimId: number; readonly tick: number }[];
 }
 
 /**
@@ -102,6 +110,19 @@ const OWN_CAR: StartingVehicle = { type: 'hatchback', colour: 'teal' };
 /** Civilian paint: anything but Rosa's teal, so her own car stays recognisable. */
 const CIVILIAN_COLOURS = VEHICLE_COLOURS.filter((c) => c !== 'teal');
 const ON_FOOT_OBSTACLE = { halfWidth: 0.4, halfLength: 0.4 } as const;
+const NEVER = -1_000_000;
+/** How long the "seen" flag stays up after a crime is witnessed. */
+export const SEEN_FLAG_TICKS = 3 * 60;
+/** A jolt to her car this big (m/s in one tick), on contact with a vehicle she was driving at, is a ram. */
+const RAM_JOLT = 2.5;
+/** She must have been closing on the victim at least this fast (m/s). */
+const RAM_APPROACH = 3;
+/** One ram per pair of vehicles in this window: a scrape is one crime, not one per tick. */
+const RAM_COOLDOWN_TICKS = 5 * 60;
+const PEDESTRIAN_EYE = 1.6;
+/** The Night keeps this many of its most recent Reports. */
+const MAX_REPORTS = 300;
+const DRIVER_EYE = 1.2;
 /** Stuck or wrecked traffic, and cars she abandoned, are cleared away only out of her sight. */
 const CLEAR_AWAY_DISTANCE = 60;
 
@@ -200,6 +221,7 @@ export function createWorld(
     vehicleId: own.id,
     position: own.position,
     heading: headingOf(own.rotation),
+    outfit: 'pink-jacket',
   };
 
   return {
@@ -218,6 +240,10 @@ export function createWorld(
       interaction: null,
       interactHeld: false,
       pendingIncidents: [],
+      reports: [],
+      nextReportId: 0,
+      lastWitnessedTick: NEVER,
+      recentRams: [],
     },
   };
 }
@@ -402,11 +428,43 @@ export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerI
     return { ...after, damage, stalled: damage >= 1 };
   });
 
-  const walkers = pedestrians.map((p) => {
+  let walkers = pedestrians.map((p) => {
     const stepped = stepPedestrian(p, scene.graph, vehicles, TICK_SECONDS, rng);
     rng = stepped.rngState;
     return stepped.pedestrian;
   });
+
+  // Crimes this tick, and who saw them. Pedestrian Witnesses run from the scene.
+  const crimes = [...acted.incidents, ...detectRams(state, scene, acted.vehicles, vehicles, drivenId)];
+  let reports = state.reports;
+  let nextReportId = state.nextReportId;
+  let lastWitnessedTick = state.lastWitnessedTick;
+  const witnessedCrimes = crimes.map((crime) => {
+    const seen = witness(
+      scene.world,
+      crime,
+      protagonist.mode === 'on-foot' || crime.kind === 'vehicle-taken',
+      onlookers(walkers, vehicles),
+      nightProgress(state),
+      nextReportId,
+      rng,
+    );
+    rng = seen.rngState;
+    nextReportId += seen.reports.length;
+    // Keep the most recent Reports only: older ones are long stale and the list must stay bounded.
+    reports = [...reports, ...seen.reports].slice(-MAX_REPORTS);
+    if (seen.reports.length > 0) lastWitnessedTick = state.tick;
+    const runners = new Set(seen.witnesses.filter((w) => w.kind === 'pedestrian').map((w) => w.id));
+    walkers = walkers.map((p) => {
+      if (!runners.has(p.id)) return p;
+      const dx = p.position.x - crime.position.x;
+      const dz = p.position.z - crime.position.z;
+      const d = Math.sqrt(dx * dx + dz * dz) || 1;
+      return { ...p, fleeTicks: Math.max(p.fleeTicks, 120), fleeDirection: { x: dx / d, z: dz / d } };
+    });
+    return { ...crime, witnessCount: seen.reports.length };
+  });
+  const rams = witnessedCrimes.filter((c) => c.kind === 'ram').map((c) => ({ victimId: (c as RamIncident).victimVehicleId, tick: state.tick }));
 
   const drivenNow = vehicles.find((v) => v.id === drivenId);
   const nextProtagonist: ProtagonistState =
@@ -432,10 +490,90 @@ export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerI
     nextPedestrianId,
     district: districtAt(scene.layout, nextProtagonist.position.x, nextProtagonist.position.z),
     interactHeld: input.interact,
-    pendingIncidents: [...state.pendingIncidents, ...acted.incidents],
+    pendingIncidents: [...state.pendingIncidents, ...witnessedCrimes],
+    reports,
+    nextReportId,
+    lastWitnessedTick,
+    recentRams: [...state.recentRams.filter((r) => state.tick - r.tick < RAM_COOLDOWN_TICKS), ...rams],
   };
   const populated = maintainPopulation(stepped, scene);
   return { ...populated, interaction: interactionOffer(populated.protagonist, populated.vehicles) };
+}
+
+const jolt = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): number =>
+  Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2);
+
+/**
+ * Did the car she is driving just slam into another vehicle? Blame needs all of: physical contact
+ * between the two chassis this tick, a real jolt to her car, and her doing the closing (she was
+ * driving at the victim faster than it was coming at her). Being hit, a hard landing or a crash
+ * between two other cars nearby never counts. One Incident per pair per cooldown.
+ */
+function detectRams(
+  state: WorldState,
+  scene: PhysicsScene,
+  before: readonly VehicleState[],
+  after: readonly VehicleState[],
+  drivenId: number,
+): RamIncident[] {
+  if (state.protagonist.mode !== 'driving') return [];
+  const prior = new Map(before.map((v) => [v.id, v]));
+  const now = new Map(after.map((v) => [v.id, v]));
+  const car = now.get(drivenId);
+  const carBefore = prior.get(drivenId);
+  const body = scene.vehicles.get(drivenId);
+  if (!car || !carBefore || !body || jolt(car.velocity, carBefore.velocity) < RAM_JOLT) return [];
+
+  const byCollider = new Map<number, number>();
+  scene.vehicles.forEach((v, id) => {
+    if (id !== drivenId) byCollider.set(v.body.collider(0).handle, id);
+  });
+  const touching: number[] = [];
+  scene.world.contactPairsWith(body.body.collider(0), (other) => {
+    const id = byCollider.get(other.handle);
+    if (id !== undefined) touching.push(id);
+  });
+
+  const closing = (victimId: number): number => {
+    const v = prior.get(victimId);
+    if (!v) return 0;
+    const dx = v.position.x - carBefore.position.x;
+    const dz = v.position.z - carBefore.position.z;
+    const d = Math.sqrt(dx * dx + dz * dz) || 1;
+    const mine = (carBefore.velocity.x * dx + carBefore.velocity.z * dz) / d;
+    const theirs = -(v.velocity.x * dx + v.velocity.z * dz) / d;
+    return mine >= RAM_APPROACH && mine > theirs ? mine : 0;
+  };
+  const victim = touching
+    .filter((id) => !state.recentRams.some((r) => r.victimId === id && state.tick - r.tick < RAM_COOLDOWN_TICKS))
+    .map((id) => ({ id, closing: closing(id) }))
+    .filter((v) => v.closing > 0)
+    .sort((a, b) => b.closing - a.closing || a.id - b.id)[0];
+  if (!victim) return [];
+  return [
+    {
+      kind: 'ram',
+      tick: state.tick,
+      vehicleId: car.id,
+      victimVehicleId: victim.id,
+      vehicleType: car.type,
+      colour: car.colour,
+      district: districtAt(scene.layout, car.position.x, car.position.z),
+      position: car.position,
+      outfit: state.protagonist.outfit,
+      witnessCount: 0,
+    },
+  ];
+}
+
+/** Who might see a crime: everyone on the pavement, and every traffic driver at the wheel. */
+function onlookers(pedestrians: readonly Pedestrian[], vehicles: readonly VehicleState[]): Onlooker[] {
+  return [
+    ...pedestrians.map((p): Onlooker => ({ kind: 'pedestrian', id: p.id, eye: { ...p.position, y: PEDESTRIAN_EYE } })),
+    ...vehicles
+      .filter((v) => v.driver === 'traffic')
+      .map((v): Onlooker => ({ kind: 'driver', id: v.id, eye: { ...v.position, y: v.position.y + DRIVER_EYE } })),
+  ];
 }
 
 export function elapsedSeconds(state: WorldState): number {

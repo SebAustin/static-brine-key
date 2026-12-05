@@ -1,9 +1,10 @@
 export { TICK_RATE, TICK_SECONDS, NIGHT_SECONDS } from './constants';
 export { NEUTRAL_INPUT, type PlayerInput } from './input';
 export { newSave, type Save } from './save';
-export type { Incident, VehicleTakenIncident } from './incident';
+export type { Incident, IncidentKind, RamIncident, VehicleTakenIncident } from './incident';
+export type { Observed, Report } from './witnesses';
 export type { InteractionOffer } from './interaction';
-export type { ProtagonistState } from './protagonist';
+export { OUTFITS, type Outfit, type ProtagonistState } from './protagonist';
 export type { PedestrianView } from './pedestrians';
 export type { PopulationOptions } from './population';
 export { headingOf, type Quat, type Vec2, type Vec3 } from './math';

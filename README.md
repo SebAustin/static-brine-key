@@ -6,7 +6,7 @@ Static is a stylised low-poly 3D browser game built for the [Ultimate AI Game Ha
 
 **▶ Play: https://static-brine-key.vercel.app** (desktop browser)
 
-> **Status:** early build (ticket 05). Rosa drives, gets out on foot, and takes parked cars or carjacks stopped traffic on a grey-box Brine Key. Traffic and pedestrians fill the streets around her. There are four vehicle types, and damage leaves a car smoking and eventually stalled.
+> **Status:** early build (ticket 06). Rosa drives, gets out on foot, and takes parked cars or carjacks stopped traffic on a grey-box Brine Key, where traffic and pedestrians fill the streets around her. Anyone who sees a crime becomes a Witness and files a Report describing her car and clothes, sometimes wrongly.
 
 | Action | Keyboard | Gamepad |
 |---|---|---|
@@ -53,6 +53,8 @@ There are four **vehicle types** (hatchback, muscle car, van, scooter) with diff
 
 **Living streets.** A road graph (`src/sim/road-graph.ts`) splits Brine Key's roads at every junction. **Traffic** cars are the same physics vehicles the player drives. A deterministic AI driver (`src/sim/traffic.ts`) gives them inputs. It follows the right-hand lane by pure pursuit, keeps to a speed limit per District, slows for turns, and stops at junctions, where right of way is first come, first served. It also keeps a safe gap to anything ahead. **Pedestrians** (`src/sim/pedestrians.ts`) are lightweight agents with no physics. They walk the pavements and dive back to the building line when a fast car bears down, so the game stays PG-13. Both exist only in a ring around Rosa, with density set per District. At full Motel Strip density a tick plus its snapshot costs about 0.36 ms. Language models play no part in any of this behaviour (ADR-0006).
 
+**Witnesses and Reports** (`src/sim/witnesses.ts`). Taking a vehicle and ramming one are crimes. Each crime is recorded as an **Incident** with its District, vehicle, outfit and Witness count. Anyone within 40 m with a clear view becomes a **Witness**: a pedestrian, or a traffic driver at the wheel. A Rapier ray cast against static colliders stands in for line of sight, so buildings block it and passing cars don't. Each Witness files a **Report** of the vehicle type, colour and outfit. Every field carries a confidence that falls with distance and the dark of midnight. An unsure Witness can be *wrong*: a seeded roll may swap in another colour. Clothes are only made out on foot, or close up through a windscreen. Reports are the raw material for Heat (ticket 07) and Broadcasts (ticket 14).
+
 Everything the game does goes through the **simulation facade**: start a Night from a seed and save, `tick(input)`, `snapshot()`, `drainIncidents()`, `endNight()`. Tests use the same facade, so a seed plus an input sequence always reproduces the same Night.
 
 Design docs: [glossary](GLOSSARY.md) · [decision records](docs/adr/) · [spec and tickets](.scratch/static/).
@@ -63,7 +65,7 @@ This table grows as the build progresses. The hackathon requires it.
 
 | Tool / model | What it did |
 |---|---|
-| Claude Code (Claude Opus 5.5) | Design interview, glossary, ADRs, spec and tickets. Wrote the simulation core, renderer, tests and CI (ticket 01), the arcade vehicle model, gamepad input and chase camera (ticket 02), the Brine Key generator, island renderer and maps (ticket 03), on-foot play, vehicle types, damage and parking (ticket 04), and the road graph, traffic AI and pedestrians (ticket 05). Tuned handling against a scripted handling report |
+| Claude Code (Claude Opus 5.5) | Design interview, glossary, ADRs, spec and tickets. Wrote the simulation core, renderer, tests and CI (ticket 01), the arcade vehicle model, gamepad input and chase camera (ticket 02), the Brine Key generator, island renderer and maps (ticket 03), on-foot play, vehicle types, damage and parking (ticket 04), the road graph, traffic AI and pedestrians (ticket 05), and Witnesses, Reports and ramming (ticket 06). Tuned handling against a scripted handling report |
 
 ## Licence
 

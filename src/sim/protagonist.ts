@@ -2,10 +2,26 @@ import type { PlayerInput } from './input';
 import type { Vec3 } from './math';
 import { RAPIER } from './physics';
 
-/** Where the Protagonist is and how she is getting about. */
+/** What Rosa is wearing: the clothes a Witness describes. The wardrobe (ticket 08) changes it. */
+export const OUTFITS = ['pink-jacket', 'denim-jacket', 'black-hoodie', 'yellow-raincoat'] as const;
+export type Outfit = (typeof OUTFITS)[number];
+
+/** Where the Protagonist is, how she is getting about, and what she is wearing. */
 export type ProtagonistState =
-  | { readonly mode: 'driving'; readonly vehicleId: number; readonly position: Vec3; readonly heading: number }
-  | { readonly mode: 'on-foot'; readonly position: Vec3; readonly heading: number; readonly verticalSpeed: number };
+  | {
+      readonly mode: 'driving';
+      readonly vehicleId: number;
+      readonly position: Vec3;
+      readonly heading: number;
+      readonly outfit: Outfit;
+    }
+  | {
+      readonly mode: 'on-foot';
+      readonly position: Vec3;
+      readonly heading: number;
+      readonly verticalSpeed: number;
+      readonly outfit: Outfit;
+    };
 
 /** The mutable physics handles for the Protagonist on foot. Exists only while she is out of a vehicle. */
 export interface FootBody {

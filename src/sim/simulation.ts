@@ -4,12 +4,13 @@ import { brineKey } from './brine-key/generate';
 import type { InteractionOffer } from './interaction';
 import { viewOf, type PedestrianView } from './pedestrians';
 import type { PopulationOptions } from './population';
+import type { Report } from './witnesses';
 import type { District, Spawn, WorldLayout } from './layout';
 import type { ProtagonistState } from './protagonist';
 import { assertPhysicsLoaded, initPhysics } from './physics';
 import { assertValidSave, type Save } from './save';
 import type { VehicleState } from './vehicle';
-import { createWorld, elapsedSeconds, nightProgress, stepWorld, type StartingVehicle, type WorldState } from './world';
+import { createWorld, SEEN_FLAG_TICKS, elapsedSeconds, nightProgress, stepWorld, type StartingVehicle, type WorldState } from './world';
 
 /** Load everything the simulation needs (the physics engine). Await once before createSimulation(). */
 export async function initSimulation(): Promise<void> {
@@ -35,6 +36,10 @@ export interface Snapshot {
   readonly interaction: InteractionOffer;
   /** The District the Protagonist is in, or null off the island. */
   readonly district: District | null;
+  /** Every Report Witnesses have filed this Night. */
+  readonly reports: readonly Report[];
+  /** True for a few seconds after someone sees her commit a crime. */
+  readonly witnessed: boolean;
 }
 
 /** What a finished Night hands back: the save for the next Night and every Incident not yet drained. */
@@ -102,6 +107,8 @@ function toSnapshot(world: WorldState): Snapshot {
     pedestrians: world.pedestrians.map(viewOf),
     interaction: world.interaction,
     district: world.district,
+    reports: world.reports,
+    witnessed: world.tick - world.lastWitnessedTick <= SEEN_FLAG_TICKS,
   });
 }
 

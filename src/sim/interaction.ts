@@ -88,7 +88,7 @@ export function interact(
     const at = exitSpot(world, car);
     if (!at) return unchanged;
     return {
-      protagonist: { mode: 'on-foot', position: at, heading: headingOf(car.rotation), verticalSpeed: 0 },
+      protagonist: { mode: 'on-foot', position: at, heading: headingOf(car.rotation), verticalSpeed: 0, outfit: protagonist.outfit },
       vehicles: vehicles.map((v) => (v.id === car.id ? { ...v, driver: null } : v)),
       foot: createFootBody(world, at),
       incidents: [],
@@ -115,11 +115,20 @@ export function interact(
             colour: target.colour,
             district: districtAt(layout, target.position.x, target.position.z),
             position: target.position,
+            outfit: protagonist.outfit,
+            // Filled in once Witnesses are known (world.ts).
+            witnessCount: 0,
           },
         ]
       : [];
   return {
-    protagonist: { mode: 'driving', vehicleId: target.id, position: target.position, heading: headingOf(target.rotation) },
+    protagonist: {
+      mode: 'driving',
+      vehicleId: target.id,
+      position: target.position,
+      heading: headingOf(target.rotation),
+      outfit: protagonist.outfit,
+    },
     vehicles: vehicles.map((v) =>
       v.id === target.id ? { ...v, driver: 'protagonist' as const, taken: v.taken || offer.kind === 'take' } : v,
     ),
