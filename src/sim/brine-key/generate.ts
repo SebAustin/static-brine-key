@@ -6,11 +6,13 @@ import {
   DISTRICT_AREAS,
   HIDING_SPOTS,
   ROADS,
+  SERVICE_SITES,
   SPAWN_POINTS,
   WATER,
   type BlockStyle,
 } from './description';
-import { kerbParkingOffset } from '../road-graph';
+import { kerbParkingOffset, pavementOffset } from '../road-graph';
+import type { Service } from '../layout';
 import { expand, rectsOverlap, roadToRectDistance, subtractIntervals } from './geometry';
 
 /** Brine Key is the same island every Night: generation always uses this seed. */
@@ -172,6 +174,28 @@ function fillArea(area: Rect, style: BlockStyle, random: Random, placed: Rect[])
   return out;
 }
 
+/** Respray bays at the kerb and wardrobe stashes on the pavement, from their sites in the description. */
+function services(): Service[] {
+  return SERVICE_SITES.map((site) => {
+    const road = ROADS[site.road]!;
+    const dx = road.to.x - road.from.x;
+    const dz = road.to.z - road.from.z;
+    const length = Math.sqrt(dx * dx + dz * dz);
+    const [ux, uz] = [dx / length, dz / length];
+    // The right-hand side of the road's direction: facing +z, right is -x.
+    const [rx, rz] = [-uz, ux];
+    const offset = (site.kind === 'respray' ? kerbParkingOffset(road) : pavementOffset(road)) * site.side;
+    return {
+      kind: site.kind,
+      position: { x: road.from.x + ux * site.along + rx * offset, z: road.from.z + uz * site.along + rz * offset },
+      heading: Math.atan2(ux, uz),
+    };
+  });
+}
+
+/** Parking stays this far from a respray bay or stash, so they are never blocked. */
+const SERVICE_CLEARANCE = 18;
+
 function distanceToRoadLine(x: number, z: number, road: Road): number {
   return roadToRectDistance(road, { minX: x, maxX: x, minZ: z, maxZ: z });
 }
@@ -180,7 +204,7 @@ function distanceToRoadLine(x: number, z: number, road: Road): number {
  * Civilian cars parked at the kerb along straight roads, alternating sides, away from junctions,
  * spawn points and each other. Bridges stay clear.
  */
-function parkingSpots(roads: readonly Road[], obstacles: readonly Obstacle[]): ParkingSpot[] {
+function parkingSpots(roads: readonly Road[], obstacles: readonly Obstacle[], sites: readonly Service[]): ParkingSpot[] {
   const random = createRandom(PARKING_SEED);
   return roads
     .filter((road) => road.surface !== 'bridge')
@@ -213,7 +237,8 @@ function parkingSpots(roads: readonly Road[], obstacles: readonly Obstacle[]): P
             maxZ: o.centre.z + o.halfExtents.z,
           }),
         );
-        if (nearJunction || nearSpawn || blocked) continue;
+        const nearService = sites.some((v) => (v.position.x - x) ** 2 + (v.position.z - z) ** 2 < SERVICE_CLEARANCE ** 2);
+        if (nearJunction || nearSpawn || blocked || nearService) continue;
         spots.push({ spawn: { position: { x, z }, heading } });
       }
       return spots;
@@ -230,13 +255,15 @@ export function generateBrineKey(): WorldLayout {
     BLOCK_STYLES[district].flatMap((style) => fillArea(area, style, random, placed)),
   );
   const obstacles = [...perimeterWalls(), ...waterWalls(WATER, ROADS), ...sheds.flatMap((s) => s.walls), ...blocks];
+  const sites = services();
   return {
     bounds: BOUNDS,
     roads: ROADS,
     water: WATER,
     districts: DISTRICT_AREAS,
     spawnPoints: SPAWN_POINTS,
-    parkingSpots: parkingSpots(ROADS, obstacles),
+    parkingSpots: parkingSpots(ROADS, obstacles, sites),
+    services: sites,
     obstacles,
   };
 }

@@ -17,13 +17,24 @@ export const SOUTH = Math.PI;
 /** Parked cars sit half on the kerb: 6.35 m from the centre of a 12 m road. */
 export const KERB = 6.35;
 
-/** A north–south street through the Motel Strip with a white van parked at the east kerb at z = 20. */
+/** Where the test street's respray bay (west kerb) and wardrobe stash (east pavement) are. */
+export const RESPRAY = { x: -KERB, z: 90 } as const;
+export const WARDROBE = { x: 7.6, z: 32 } as const;
+
+/**
+ * A north–south street through the Motel Strip with a white van parked at the east kerb at z = 20,
+ * a respray bay up the street and a wardrobe stash on the pavement.
+ */
 export function street(obstacles: Obstacle[] = []): WorldLayout {
   return {
     ...openGroundLayout(600),
     roads: [{ from: { x: 0, z: -500 }, to: { x: 0, z: 500 }, width: 12, surface: 'asphalt' }],
     districts: [{ district: 'motel-strip', area: { minX: -600, maxX: 600, minZ: -600, maxZ: 600 } }],
     parkingSpots: [{ spawn: { position: { x: KERB, z: 20 }, heading: NORTH }, type: 'van', colour: 'white' }],
+    services: [
+      { kind: 'respray', position: RESPRAY, heading: NORTH },
+      { kind: 'wardrobe', position: WARDROBE, heading: NORTH },
+    ],
     obstacles,
   };
 }

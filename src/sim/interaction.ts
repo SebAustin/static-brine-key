@@ -2,12 +2,16 @@ import type { Incident } from './incident';
 import { districtAt, type WorldLayout } from './layout';
 import { headingOf, rotate, type Vec3 } from './math';
 import { RAPIER } from './physics';
+import type { ServiceOffer } from './services';
 import { createFootBody, FOOT_CENTRE_HEIGHT, footShape, removeFootBody, type FootBody, type ProtagonistState } from './protagonist';
 import type { VehicleState } from './vehicle';
 import { VEHICLE_SPECS } from './vehicle-spec';
 
 /** What pressing interact would do right now, for the HUD prompt. */
-export type InteractionOffer = { readonly kind: 'enter' | 'take'; readonly vehicleId: number } | null;
+export type InteractionOffer = { readonly kind: 'enter' | 'take'; readonly vehicleId: number } | ServiceOffer | null;
+
+/** Getting into a vehicle, as opposed to using a service. */
+export type VehicleOffer = { readonly kind: 'enter' | 'take'; readonly vehicleId: number };
 
 /** She can only get out of, or into, a vehicle moving slower than this (m/s), in any direction. */
 const STOPPED_SPEED = 3;
@@ -30,7 +34,7 @@ function distanceToBodywork(vehicle: VehicleState, x: number, z: number): number
   return Math.sqrt(dx * dx + dz * dz);
 }
 
-export function interactionOffer(protagonist: ProtagonistState, vehicles: readonly VehicleState[]): InteractionOffer {
+export function interactionOffer(protagonist: ProtagonistState, vehicles: readonly VehicleState[]): VehicleOffer | null {
   if (protagonist.mode !== 'on-foot') return null;
   const { x, z } = protagonist.position;
   const reachable = vehicles

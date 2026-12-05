@@ -72,6 +72,7 @@ export function createCarModel(vehicle: Pick<VehicleState, 'type' | 'colour' | '
   const h = spec.halfExtents;
   const root = new Group();
   const paint = new Color(PAINT[vehicle.colour]);
+  let shownColour = vehicle.colour;
   const bodyMaterial = new MeshLambertMaterial({ color: paint.clone() });
 
   const body = new Mesh(new BoxGeometry(h.x * 2, h.y * 2, h.z * 2), bodyMaterial);
@@ -112,6 +113,12 @@ export function createCarModel(vehicle: Pick<VehicleState, 'type' | 'colour' | '
         const phase = siren && Math.floor(time * 6) % 2 === 0;
         lights.red.emissive.set(siren && phase ? '#ff2a3a' : '#000000');
         lights.blue.emissive.set(siren && !phase ? '#2a6bff' : '#000000');
+      }
+      // A respray changes the paint under the dirt and dents.
+      if (current.colour !== shownColour) {
+        shownColour = current.colour;
+        paint.set(PAINT[current.colour]);
+        shownDamage = -1;
       }
       if (current.damage !== shownDamage) {
         shownDamage = current.damage;

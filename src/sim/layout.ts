@@ -52,6 +52,17 @@ export interface ParkingSpot {
   readonly colour?: VehicleColour;
 }
 
+/**
+ * Places to go cold: a respray shop's bay at the kerb (repaints the car she drives in) or a wardrobe
+ * stash on the pavement (a change of clothes).
+ */
+export interface Service {
+  readonly kind: 'respray' | 'wardrobe';
+  readonly position: Vec2;
+  /** Direction the bay or stash faces along its road. */
+  readonly heading: number;
+}
+
 /** The static shape of the world the simulation is built from. */
 export interface WorldLayout {
   /** The ground spans -halfX..halfX and -halfZ..halfZ. */
@@ -64,6 +75,7 @@ export interface WorldLayout {
   /** Places a Night may start, chosen by seed. */
   readonly spawnPoints: readonly Spawn[];
   readonly parkingSpots: readonly ParkingSpot[];
+  readonly services: readonly Service[];
 }
 
 export function contains(rect: Rect, x: number, z: number): boolean {
@@ -94,6 +106,7 @@ export function testGroundLayout(): WorldLayout {
     districts: [],
     spawnPoints: [{ position: { x: 0, z: 0 }, heading: 0 }],
     parkingSpots: [],
+    services: [],
   };
 }
 
@@ -107,5 +120,6 @@ export function openGroundLayout(half: number): WorldLayout {
     districts: [],
     spawnPoints: [],
     parkingSpots: [],
+    services: [],
   };
 }

@@ -14,6 +14,12 @@ export function interactionPrompt(
   vehicles: readonly { readonly id: number; readonly type: VehicleType; readonly colour: VehicleColour }[],
 ): string {
   if (!offer) return '';
+  if (offer.kind === 'change-clothes') return offer.available ? 'E · Change clothes' : 'Stash · not with the police watching';
+  if (offer.kind === 'respray') {
+    if (offer.reason === 'watched') return 'Respray · not with the police watching';
+    if (offer.reason === 'money') return `Respray · needs $${offer.fee}`;
+    return `E · Respray ($${offer.fee})`;
+  }
   const vehicle = vehicles.find((v) => v.id === offer.vehicleId);
   if (!vehicle) return '';
   return offer.kind === 'take' ? `E · Take the ${vehicle.colour} ${TYPE_NAMES[vehicle.type]}` : 'E · Get in';

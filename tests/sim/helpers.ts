@@ -114,3 +114,21 @@ export function distance2d(a: Snapshot, b: Snapshot): number {
     a.protagonist.position.z - b.protagonist.position.z,
   );
 }
+
+/** Drive gently to a point and stop there (slows on the approach, brakes to a standstill). */
+export function driveTo(sim: Simulation, x: number, z: number, maxTicks = 60 * 40): Snapshot {
+  for (let i = 0; i < maxTicks; i++) {
+    const s = sim.snapshot();
+    const d = Math.hypot(s.protagonist.position.x - x, s.protagonist.position.z - z);
+    const speed = s.vehicle?.speed ?? 0;
+    if (d < 2.5) {
+      if (Math.abs(speed) < 0.3) return s;
+      sim.tick({ ...NEUTRAL_INPUT, brake: speed > 0 ? 1 : 0 });
+      continue;
+    }
+    const pace = d > 25 ? 0.5 : 0.18;
+    const toward = inputToward(s, x, z, speed > (d > 25 ? 10 : 3) ? 0 : pace);
+    sim.tick({ ...toward, brake: speed > (d > 25 ? 12 : 4) ? 0.6 : 0 });
+  }
+  return sim.snapshot();
+}

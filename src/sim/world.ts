@@ -2,6 +2,8 @@ import { NIGHT_SECONDS, TICK_SECONDS } from './constants';
 import type { Incident, RamIncident } from './incident';
 import type { PlayerInput } from './input';
 import { interact, interactionOffer, type InteractionOffer } from './interaction';
+import { serviceAt, serviceOffer, useService, watchedByPolice } from './services';
+import { activeReports } from './heat';
 import { districtAt, type District, type ParkingSpot, type Spawn, type WorldLayout } from './layout';
 import { headingOf } from './math';
 import { createPedestrian, edgeForPavement, stepPedestrian, type Pedestrian } from './pedestrians';
@@ -268,6 +270,7 @@ export function createWorld(
         heat: 0,
         lastAlertTick: LAW_NEVER,
         lastSightingTick: LAW_NEVER,
+        lastMatchTick: LAW_NEVER,
         lastKnown: null,
         settledAt: LAW_NEVER,
         boxedTicks: 0,
@@ -441,15 +444,26 @@ function maintainPopulation(state: WorldState, scene: PhysicsScene): WorldState 
 /** Advance one fixed tick. Deterministic: the same state, scene and input give the same result. */
 export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerInput): WorldState {
   const pressed = input.interact && !state.interactHeld && state.tick >= SETTLE_TICKS;
-  const acted = pressed
-    ? interact(scene.world, scene.layout, state.tick, state.protagonist, state.vehicles, scene.foot)
-    : { protagonist: state.protagonist, vehicles: state.vehicles, foot: scene.foot, incidents: [], ejectedDriver: null };
+  // At a respray bay or wardrobe stash that will serve her, interact uses the service. A refused
+  // service falls through, so she can still get out of the car.
+  const offered = state.interaction;
+  const service = (offered?.kind === 'respray' || offered?.kind === 'change-clothes') && offered.available ? offered : null;
+  const served =
+    pressed && service
+      ? useService(service, state.protagonist, state.vehicles, state.law.money, activeReports(state.reports, state.tick, state.law.settledAt), state.rngState)
+      : null;
+  const acted = served
+    ? { protagonist: served.protagonist, vehicles: served.vehicles, foot: scene.foot, incidents: [], ejectedDriver: null }
+    : pressed
+      ? interact(scene.world, scene.layout, state.tick, state.protagonist, state.vehicles, scene.foot)
+      : { protagonist: state.protagonist, vehicles: state.vehicles, foot: scene.foot, incidents: [], ejectedDriver: null };
+  const money = served?.money ?? state.law.money;
   scene.foot = acted.foot;
   const { protagonist } = acted;
   const drivenId = protagonist.mode === 'driving' ? protagonist.vehicleId : -1;
 
   // A carjacked traffic driver stops being traffic and bolts on foot.
-  let rng = state.rngState;
+  let rng = served?.rngState ?? state.rngState;
   let traffic = state.traffic;
   let pedestrians = state.pedestrians;
   let nextPedestrianId = state.nextPedestrianId;
@@ -571,7 +585,7 @@ export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerI
         : protagonist;
 
   const lawUpdate = updateLaw(
-    { ...state.law, police: patrol.police },
+    { ...state.law, police: patrol.police, money },
     lawContext(vehicles, nextProtagonist),
     witnessedCrimes.map((incident, i) => ({ incident, policeWitnesses: policeSaw[i] ?? 0 })),
     reports,
@@ -606,7 +620,20 @@ export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerI
   });
   const cleared = dismissed.size > 0 ? { ...stepped, vehicles: stepped.vehicles.filter((v) => !dismissed.has(v.id)) } : stepped;
   const populated = maintainPopulation(cleared, scene);
-  return { ...populated, interaction: interactionOffer(populated.protagonist, populated.vehicles) };
+  return { ...populated, interaction: offerFor(populated, scene) };
+}
+
+/** What interact would do next tick: a service she is stopped at comes first, then a vehicle within reach. */
+function offerFor(state: WorldState, scene: PhysicsScene): InteractionOffer {
+  const { protagonist, vehicles } = state;
+  const car = protagonist.mode === 'driving' ? (vehicles.find((v) => v.id === protagonist.vehicleId) ?? null) : null;
+  // On foot, a vehicle within reach comes first: she can step away from it to use a stash.
+  const vehicleOffer = interactionOffer(protagonist, vehicles);
+  if (vehicleOffer) return vehicleOffer;
+  const service = serviceAt(scene.layout.services, protagonist, car);
+  if (!service) return null;
+  const watched = watchedByPolice(scene.world, state.law.police.map((p) => p.vehicleId), vehicles, protagonist);
+  return serviceOffer(service, watched, state.law.money);
 }
 
 const jolt = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): number =>

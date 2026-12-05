@@ -5,7 +5,7 @@ import type { InteractionOffer } from './interaction';
 import { viewOf, type PedestrianView } from './pedestrians';
 import type { PopulationOptions } from './population';
 import type { Report } from './witnesses';
-import type { HeatView } from './heat';
+import { activeReports, matchesReport, type HeatView } from './heat';
 import { arrestProgress, heatView } from './law';
 import type { PoliceView } from './police';
 import type { District, Spawn, WorldLayout } from './layout';
@@ -39,8 +39,8 @@ export interface Snapshot {
   readonly interaction: InteractionOffer;
   /** The District the Protagonist is in, or null off the island. */
   readonly district: District | null;
-  /** Every Report Witnesses have filed this Night. */
-  readonly reports: readonly Report[];
+  /** Every Report Witnesses have filed this Night, each marked stale once it no longer describes her. */
+  readonly reports: readonly ReportView[];
   /** True for a few seconds after someone sees her commit a crime. */
   readonly witnessed: boolean;
   /** How hard the police are hunting her. */
@@ -103,22 +103,34 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
+/** A Report as the HUD and Broadcast see it. */
+export type ReportView = Report & {
+  /** True once it has expired, been settled by an arrest, or no longer matches her vehicle, paint or clothes. */
+  readonly stale: boolean;
+};
+
+function reportViews(world: WorldState, vehicle: VehicleState | null): ReportView[] {
+  const active = new Set(activeReports(world.reports, world.tick, world.law.settledAt));
+  return world.reports.map((r) => ({ ...r, stale: !active.has(r) || !matchesReport(world.protagonist, vehicle, [r]) }));
+}
+
 function toSnapshot(world: WorldState): Snapshot {
+  const vehicle =
+    world.protagonist.mode === 'driving'
+      ? (world.vehicles.find((v) => v.id === (world.protagonist as { vehicleId: number }).vehicleId) ?? null)
+      : null;
   return deepFreeze({
     tick: world.tick,
     night: world.night,
     elapsedSeconds: elapsedSeconds(world),
     nightProgress: nightProgress(world),
     protagonist: world.protagonist,
-    vehicle:
-      world.protagonist.mode === 'driving'
-        ? (world.vehicles.find((v) => v.id === (world.protagonist as { vehicleId: number }).vehicleId) ?? null)
-        : null,
+    vehicle,
     vehicles: world.vehicles,
     pedestrians: world.pedestrians.map(viewOf),
     interaction: world.interaction,
     district: world.district,
-    reports: world.reports,
+    reports: reportViews(world, vehicle),
     witnessed: world.tick - world.lastWitnessedTick <= SEEN_FLAG_TICKS,
     heat: heatView(world.law),
     police: world.law.police.map((p) => ({ vehicleId: p.vehicleId, mode: p.mode })),

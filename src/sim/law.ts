@@ -19,6 +19,8 @@ export interface LawState {
   readonly lastAlertTick: number;
   /** Last tick a unit actually had eyes on her as a suspect. */
   readonly lastSightingTick: number;
+  /** Last tick she matched an active Report: if that was after the last alert, she has since changed her look. */
+  readonly lastMatchTick: number;
   /** Where police think she is. */
   readonly lastKnown: Vec2 | null;
   /** Tick of her last arrest: Reports before it are settled. */
@@ -190,6 +192,7 @@ export function updateLaw(
   let lastAlertTick = law.lastAlertTick;
   let lastSightingTick = law.lastSightingTick;
   let lastKnown = law.lastKnown;
+  let lastMatchTick = law.lastMatchTick;
   let rng = rngState;
 
   crimes.forEach(({ incident, policeWitnesses }) => {
@@ -200,9 +203,9 @@ export function updateLaw(
     lastKnown = { x: incident.position.x, z: incident.position.z };
   });
 
-  const looksWanted =
-    matchesReport(protagonist, suspect.vehicle, activeReports(reports, tick, law.settledAt)) ||
-    crimes.some((c) => c.policeWitnesses > 0);
+  const matches = matchesReport(protagonist, suspect.vehicle, activeReports(reports, tick, law.settledAt));
+  if (matches) lastMatchTick = tick;
+  const looksWanted = matches || crimes.some((c) => c.policeWitnesses > 0);
   const spotted =
     looksWanted &&
     law.police.some((p) => {
@@ -215,7 +218,11 @@ export function updateLaw(
     lastSightingTick = tick;
     lastKnown = { x: protagonist.position.x, z: protagonist.position.z };
   }
-  heat = cool(heat, tick - lastAlertTick, TICK_SECONDS);
+  // She matched a Report after the last alert and no longer does: she changed her paint, clothes or
+  // vehicle, so there is nothing to wait out and Heat cools at once. Reports that never described her
+  // (a Witness got it wrong) earn no such shortcut.
+  const wentCold = !looksWanted && lastMatchTick >= lastAlertTick;
+  heat = cool(heat, wentCold ? COOL_DELAY_TICKS : tick - lastAlertTick, TICK_SECONDS);
 
   // Modes, shared over the radio: while any unit has eyes on her (or had, a moment ago) they all
   // chase; otherwise they search her last known position while Heat lasts, then go back to patrol.
@@ -279,6 +286,7 @@ export function updateLaw(
         heat: 0,
         lastAlertTick: NEVER,
         lastSightingTick: NEVER,
+        lastMatchTick: NEVER,
         lastKnown: null,
         settledAt: tick,
         boxedTicks: 0,
@@ -291,7 +299,7 @@ export function updateLaw(
     };
   }
   return {
-    law: { ...law, police, heat, lastAlertTick, lastSightingTick, lastKnown, boxedTicks, dismissed: [] },
+    law: { ...law, police, heat, lastAlertTick, lastSightingTick, lastMatchTick, lastKnown, boxedTicks, dismissed: [] },
     incidents: [],
     rngState: rng,
   };

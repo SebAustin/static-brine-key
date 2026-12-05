@@ -2,6 +2,8 @@ import {
   BoxGeometry,
   Color,
   ConeGeometry,
+  CylinderGeometry,
+  OctahedronGeometry,
   Group,
   InstancedMesh,
   Matrix4,
@@ -12,7 +14,7 @@ import {
   Vector3,
   type BufferGeometry,
 } from 'three';
-import { districtAt, type District, type Obstacle, type Rect, type Road, type WorldLayout } from '../sim';
+import { districtAt, type District, type Obstacle, type Rect, type Road, type Service, type WorldLayout } from '../sim';
 
 /** Grey-box palette: one colour family per District so each reads differently (ticket 17 replaces this). */
 const LAND: Record<District, string> = {
@@ -33,6 +35,8 @@ const SEA_COLOUR = '#155a70';
 const TREE_COLOUR = '#2d6a4f';
 const WALL_COLOUR = '#c9c3b8';
 const SHED_COLOUR = '#8d6e52';
+/** Same colours as the map markers: amber for respray shops, violet for wardrobe stashes. */
+const SERVICE_COLOUR: Record<Service['kind'], string> = { respray: '#ffb347', wardrobe: '#b98cff' };
 
 const tmpMatrix = new Matrix4();
 const tmpPosition = new Vector3();
@@ -163,5 +167,27 @@ export function createIslandView(layout: WorldLayout): Group {
   const sheds = byKind('shed');
   if (sheds.length > 0) root.add(instanced(sheds, unitBox, () => SHED_COLOUR));
 
+  layout.services.forEach((service) => root.add(serviceMarker(service)));
   return root;
+}
+
+/**
+ * A respray bay is a glowing pad on the kerb with a diamond overhead; a wardrobe stash is a glowing
+ * ring on the pavement with a smaller diamond. Neither has a collider: they are markers, not props.
+ */
+function serviceMarker(service: Service): Group {
+  const colour = SERVICE_COLOUR[service.kind];
+  const glow = new MeshLambertMaterial({ color: colour, emissive: colour, emissiveIntensity: 0.6, transparent: true, opacity: 0.55 });
+  const marker = new Group();
+  marker.position.set(service.position.x, 0, service.position.z);
+  marker.rotation.y = service.heading;
+  const respray = service.kind === 'respray';
+  const pad = respray
+    ? new Mesh(new BoxGeometry(3.2, 0.04, 6), glow)
+    : new Mesh(new CylinderGeometry(1.1, 1.1, 0.04, 20), glow);
+  pad.position.y = 0.06;
+  const diamond = new Mesh(new OctahedronGeometry(respray ? 0.7 : 0.4), new MeshLambertMaterial({ color: colour, emissive: colour }));
+  diamond.position.y = respray ? 4.2 : 2.6;
+  marker.add(pad, diamond);
+  return marker;
 }

@@ -1,4 +1,4 @@
-import type { District, Snapshot, WorldLayout } from '../sim';
+import type { District, Service, Snapshot, WorldLayout } from '../sim';
 import { arrowAngle, districtLabel, mapProjection, type MapProjection } from './map-projection';
 
 const LAND: Record<District, string> = {
@@ -12,6 +12,8 @@ const WATER = '#1f7f9c';
 const ROAD: Record<string, string> = { asphalt: '#e8dccf', dirt: '#b08a63', bridge: '#ffffff' };
 const BLOCK = 'rgb(20 24 30 / 45%)';
 const PLAYER = '#ff6b9a';
+/** Respray shops are amber squares, wardrobe stashes violet circles, on both maps. */
+const SERVICE_COLOUR: Record<Service['kind'], string> = { respray: '#ffb347', wardrobe: '#b98cff' };
 const PIXELS_PER_METRE = 1;
 const MINIMAP_RADIUS_METRES = 160;
 
@@ -74,6 +76,16 @@ function drawArrow(ctx: CanvasRenderingContext2D, x: number, y: number, heading:
   ctx.restore();
 }
 
+function drawService(ctx: CanvasRenderingContext2D, kind: Service['kind'], x: number, y: number, size: number): void {
+  ctx.fillStyle = SERVICE_COLOUR[kind];
+  ctx.strokeStyle = 'rgb(10 20 28 / 90%)';
+  ctx.lineWidth = Math.max(1.5, size / 3);
+  ctx.beginPath();
+  if (kind === 'respray') ctx.rect(x - size, y - size, size * 2, size * 2);
+  else ctx.arc(x, y, size, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+}
 
 export interface IslandMaps {
   update(snapshot: Snapshot): void;
@@ -99,6 +111,13 @@ export function createIslandMaps(layout: WorldLayout, minimap: HTMLCanvasElement
     mini.fillStyle = SEA;
     mini.fillRect(0, 0, w, h);
     mini.drawImage(island, centre.x - radius, centre.y - radius, radius * 2, radius * 2, 0, 0, w, h);
+    const zoom = w / (radius * 2);
+    layout.services.forEach((s) => {
+      const at = projection.toMap(s.position.x, s.position.z);
+      const x = (at.x - centre.x) * zoom + w / 2;
+      const y = (at.y - centre.y) * zoom + h / 2;
+      if (x > -6 && x < w + 6 && y > -6 && y < h + 6) drawService(mini, s.kind, x, y, 5);
+    });
     drawArrow(mini, w / 2, h / 2, snapshot.protagonist.heading, 8);
   };
 
@@ -129,6 +148,28 @@ export function createIslandMaps(layout: WorldLayout, minimap: HTMLCanvasElement
       const label = districtLabel(district).toUpperCase();
       full.strokeText(label, at.x, at.y);
       full.fillText(label, at.x, at.y);
+    });
+    layout.services.forEach((s) => {
+      const at = fit.toMap(s.position.x, s.position.z);
+      drawService(full, s.kind, at.x, at.y, 6 * dpr);
+    });
+    // Legend, bottom left.
+    full.textAlign = 'left';
+    full.font = `600 ${Math.round(13 * dpr)}px Trebuchet MS, system-ui, sans-serif`;
+    (
+      [
+        ['respray', 'Respray shop'],
+        ['wardrobe', 'Wardrobe stash'],
+      ] as const
+    ).forEach(([kind, label], i) => {
+      const x = 24 * dpr;
+      const y = h - (24 + i * 24) * dpr;
+      drawService(full, kind, x, y, 6 * dpr);
+      full.fillStyle = '#fff4ec';
+      full.strokeStyle = 'rgb(10 20 28 / 85%)';
+      full.lineWidth = 4 * dpr;
+      full.strokeText(label, x + 14 * dpr, y + 4 * dpr);
+      full.fillText(label, x + 14 * dpr, y + 4 * dpr);
     });
     const player = fit.toMap(snapshot.protagonist.position.x, snapshot.protagonist.position.z);
     drawArrow(full, player.x, player.y, snapshot.protagonist.heading, 10 * dpr);

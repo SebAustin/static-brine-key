@@ -237,6 +237,34 @@ describe('Brine Key parking', () => {
   });
 });
 
+describe('Brine Key places to go cold', () => {
+  const services = island.services;
+
+  it('has a respray shop in every District and wardrobe stashes too', () => {
+    DISTRICTS.forEach((d) => {
+      const here = services.filter((v) => districtAt(island, v.position.x, v.position.z) === d);
+      expect(here.filter((v) => v.kind === 'respray').length, d).toBeGreaterThanOrEqual(1);
+      expect(here.filter((v) => v.kind === 'wardrobe').length, d).toBeGreaterThanOrEqual(1);
+    });
+  });
+
+  it('puts bays at the kerb and stashes on the pavement, clear of buildings and parked cars', () => {
+    const faults: string[] = [];
+    services.forEach((v) => {
+      const { x, z } = v.position;
+      const nearest = Math.min(...island.roads.map((r) => distanceToRoad(x, z, r) - r.width / 2));
+      const expected = v.kind === 'respray' ? 0.35 : 1.6;
+      if (Math.abs(nearest - expected) > 0.05) faults.push(`${v.kind} at ${x},${z} is ${nearest.toFixed(2)} m from the kerb`);
+      const room: Rect = { minX: x - 1.2, maxX: x + 1.2, minZ: z - 1.2, maxZ: z + 1.2 };
+      if (island.obstacles.some((o) => overlaps(footprint(o), room))) faults.push(`${v.kind} at ${x},${z} is blocked`);
+      if (island.parkingSpots.some((p) => Math.hypot(p.spawn.position.x - x, p.spawn.position.z - z) < 15)) {
+        faults.push(`${v.kind} at ${x},${z} has a car parked on it`);
+      }
+    });
+    expect(faults).toEqual([]);
+  });
+});
+
 describe('Brine Key physics', () => {
   const live: Simulation[] = [];
   beforeAll(async () => {

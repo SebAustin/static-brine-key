@@ -119,3 +119,21 @@ export const BLOCK_STYLES: Readonly<Record<District, readonly BlockStyle[]>> = {
     { kind: 'tree', spacing: 14, halfSize: [0.8, 1.2], height: [5, 9], fill: 0.45 },
   ],
 };
+
+/**
+ * Where to go cold. Each is placed beside a road: a respray bay at the kerb (side: which kerb, +1 is
+ * the right-hand side of the road's direction from `from` to `to`) or a wardrobe stash on the
+ * pavement. `along` is the distance from the road's start.
+ */
+export const SERVICE_SITES: readonly { kind: 'respray' | 'wardrobe'; road: number; along: number; side: 1 | -1 }[] = [
+  // Respray shops, one per District, mid-block (away from junctions).
+  { kind: 'respray', road: 17, along: 300, side: 1 }, // Motel Strip: avenue x = -100, z = -185
+  { kind: 'respray', road: 5, along: 620, side: 1 }, // Marina: lane x = -470, z = 135
+  { kind: 'respray', road: 32, along: 150, side: 1 }, // Causeway: shore road, x = 410
+  { kind: 'respray', road: 36, along: 140, side: 1 }, // Backroads: track x = 640, z = 140
+  // Wardrobe stashes on the pavement.
+  { kind: 'wardrobe', road: 19, along: 760, side: 1 }, // Motel Strip: avenue x = 140, z = 275
+  { kind: 'wardrobe', road: 6, along: 230, side: 1 }, // Marina: lane x = -410, z = -255
+  { kind: 'wardrobe', road: 33, along: 250, side: 1 }, // Causeway: islet road, z = -235
+  { kind: 'wardrobe', road: 35, along: 380, side: 1 }, // Backroads: track x = 420, z = 380
+];
