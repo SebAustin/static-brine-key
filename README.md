@@ -4,6 +4,8 @@
 
 Static is a stylised low-poly 3D browser game built for the [Ultimate AI Game Hackathon](https://starfieldlabs.ai/ai-hackathons/ultimate-ai-game-hackathon). You play Rosa "Static" Quintero, a former late-night radio DJ with five Nights to repay a debt. Witnesses describe your car and clothes to the police, and the pirate station The Undertow narrates what you actually did.
 
+**▶ Play: https://static-brine-key.vercel.app** (desktop browser; drive with W A S D)
+
 > **Status:** early build (ticket 01, Skeleton Night). A placeholder vehicle drives on a test ground while the Night clock runs.
 
 ## Play locally
