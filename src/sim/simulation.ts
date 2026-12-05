@@ -2,6 +2,7 @@ import type { Incident } from './incident';
 import { sanitizeInput, type PlayerInput } from './input';
 import { brineKey } from './brine-key/generate';
 import type { InteractionOffer } from './interaction';
+import { abandonAtDawn, jobView, type JobOffer, type JobResult, type JobSite, type JobView } from './jobs';
 import { viewOf, type PedestrianView } from './pedestrians';
 import type { PopulationOptions } from './population';
 import type { Report } from './witnesses';
@@ -51,6 +52,12 @@ export interface Snapshot {
   readonly arrestProgress: number;
   /** Her money right now. */
   readonly money: number;
+  /** Jobs on offer at markers (none while she is on one). */
+  readonly jobOffers: readonly JobOffer[];
+  /** The Job she is on, with its current objective, or null. */
+  readonly job: JobView | null;
+  /** How her last Job went, for on-screen feedback. */
+  readonly lastJobResult: JobResult | null;
 }
 
 /** What a finished Night hands back: the save for the next Night and every Incident not yet drained. */
@@ -70,6 +77,8 @@ export interface SimulationOptions {
   readonly startingVehicle?: StartingVehicle;
   /** Explicit traffic and pedestrians, or none (`ambient: false`). Mainly for tests. */
   readonly population?: PopulationOptions;
+  /** Fixed Job sites instead of seeded offers. Mainly for tests. */
+  readonly jobs?: readonly JobSite[];
 }
 
 /**
@@ -136,10 +145,13 @@ function toSnapshot(world: WorldState): Snapshot {
     police: world.law.police.map((p) => ({ vehicleId: p.vehicleId, mode: p.mode })),
     arrestProgress: arrestProgress(world.law),
     money: world.law.money,
+    jobOffers: world.jobs.active ? [] : world.jobs.offers,
+    job: jobView(world.jobs, world.protagonist, world.vehicles, world.law.heat),
+    lastJobResult: world.jobs.lastResult,
   });
 }
 
-export function createSimulation({ seed, save, layout, spawn, startingVehicle, population }: SimulationOptions): Simulation {
+export function createSimulation({ seed, save, layout, spawn, startingVehicle, population, jobs }: SimulationOptions): Simulation {
   assertPhysicsLoaded();
   if (!Number.isFinite(seed)) throw new Error(`Invalid seed: ${String(seed)}`);
   assertValidSave(save);
@@ -151,6 +163,7 @@ export function createSimulation({ seed, save, layout, spawn, startingVehicle, p
     ...(spawn ? { spawn } : {}),
     ...(startingVehicle ? { startingVehicle } : {}),
     ...(population ? { population } : {}),
+    ...(jobs ? { jobs } : {}),
   });
   const scene = created.scene;
   let world = created.state;
@@ -183,6 +196,8 @@ export function createSimulation({ seed, save, layout, spawn, startingVehicle, p
     },
     endNight() {
       assertRunning();
+      const dawn = abandonAtDawn(world.jobs, { tick: world.tick, layout: scene.layout, protagonist: world.protagonist, vehicles: world.vehicles });
+      world = { ...world, jobs: dawn.jobs, pendingIncidents: [...world.pendingIncidents, ...dawn.incidents] };
       const incidents = deepFreeze([...world.pendingIncidents]);
       world = { ...world, pendingIncidents: [] };
       release();

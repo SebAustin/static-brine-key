@@ -14,6 +14,7 @@ import { createPedestrianLayer } from './pedestrian-view';
 import { createProtagonistModel } from './protagonist-model';
 import { chaseTarget, dampFactor } from './chase-camera';
 import { createIslandView } from './island-view';
+import { createJobBeacons } from './job-beacons';
 import { skyColour } from './palette';
 
 const CAMERA_FOLLOW_RATE = 7;
@@ -51,6 +52,8 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout):
   scene.add(rosa.root);
   const people = createPedestrianLayer();
   scene.add(people.root);
+  const beacons = createJobBeacons();
+  scene.add(beacons.root);
   let time = 0;
 
   // A near plane of 0.5 m (not 0.1) gives the depth buffer far more precision at distance.
@@ -88,6 +91,7 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout):
       });
       people.update(previous.pedestrians, current.pedestrians, alpha);
       rosa.update(previous.protagonist, current.protagonist, alpha);
+      beacons.update(current, time);
 
       const driving = current.vehicle;
       const drivenModel = driving ? cars.get(driving.id) : undefined;
@@ -131,6 +135,7 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout):
       camera.updateProjectionMatrix();
     },
     dispose() {
+      beacons.dispose();
       renderer.dispose();
     },
   };

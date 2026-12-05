@@ -24,6 +24,10 @@ const SEVERITY: Record<Incident['kind'], number> = {
   'vehicle-taken': 22,
   ram: 14,
   arrest: 0,
+  'job-started': 0,
+  'crew-collected': 0,
+  'job-completed': 0,
+  'job-failed': 0,
 };
 const PER_EXTRA_WITNESS = 4;
 const POLICE_SAW_IT = 30;

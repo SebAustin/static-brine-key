@@ -2,6 +2,7 @@ import type { Snapshot } from '../sim';
 import { heatMeter, moneyLabel } from './heat-meter';
 import { districtLabel } from './map-projection';
 import { nightClockLabel } from './night-clock';
+import { jobPanel, jobResultLine } from './job-panel';
 import { interactionPrompt } from './prompt';
 
 export interface Hud {
@@ -20,7 +21,15 @@ export function createHud(root: HTMLElement): Hud {
   const heatLabel = root.querySelector<HTMLElement>('[data-hud="heat-label"]');
   const boxed = root.querySelector<HTMLElement>('[data-hud="boxed"]');
   const chevrons = [...root.querySelectorAll<SVGElement>('#heat .chevrons svg')];
-  if (!night || !clock || !speed || !district || !prompt || !seen || !money || !heat || !heatLabel || !boxed) {
+  const job = root.querySelector<HTMLElement>('#job');
+  const jobTitle = root.querySelector<HTMLElement>('[data-hud="job-title"]');
+  const jobObjective = root.querySelector<HTMLElement>('[data-hud="job-objective"]');
+  const jobProgress = root.querySelector<HTMLElement>('[data-hud="job-progress"]');
+  const jobResult = root.querySelector<HTMLElement>('[data-hud="job-result"]');
+  if (
+    !night || !clock || !speed || !district || !prompt || !seen || !money || !heat || !heatLabel || !boxed ||
+    !job || !jobTitle || !jobObjective || !jobProgress || !jobResult
+  ) {
     throw new Error('HUD markup is missing an element');
   }
 
@@ -31,7 +40,10 @@ export function createHud(root: HTMLElement): Hud {
       const hint = interactionPrompt(snapshot.interaction, snapshot.vehicles);
       const meter = heatMeter(snapshot.heat);
       const boxing = Math.round(snapshot.arrestProgress * 20);
-      const text = `${snapshot.night}|${nightClockLabel(snapshot.nightProgress)}|${kmh}|${snapshot.district}|${hint}|${snapshot.witnessed}|${meter.filled}${meter.tone}|${boxing}|${snapshot.money}`;
+      const panel = jobPanel(snapshot.job);
+      const boarding = panel?.progress === null || panel?.progress === undefined ? -1 : Math.round(panel.progress * 20);
+      const result = jobResultLine(snapshot.lastJobResult, snapshot.tick);
+      const text = `${snapshot.night}|${nightClockLabel(snapshot.nightProgress)}|${kmh}|${snapshot.district}|${hint}|${snapshot.witnessed}|${meter.filled}${meter.tone}|${boxing}|${snapshot.money}|${panel?.title}|${panel?.objective}|${boarding}|${result}`;
       if (text === lastText) return;
       lastText = text;
       night.textContent = `Night ${snapshot.night}`;
@@ -48,6 +60,14 @@ export function createHud(root: HTMLElement): Hud {
       boxed.hidden = boxing === 0;
       boxed.style.setProperty('--progress', `${boxing * 5}%`);
       district.textContent = districtLabel(snapshot.district);
+      job.hidden = panel === null;
+      jobTitle.textContent = panel?.title ?? '';
+      jobObjective.textContent = panel?.objective ?? '';
+      jobProgress.hidden = boarding < 0;
+      jobProgress.style.setProperty('--progress', `${Math.max(0, boarding) * 5}%`);
+      jobResult.hidden = result === null;
+      jobResult.textContent = result ?? '';
+      jobResult.dataset.outcome = snapshot.lastJobResult?.outcome ?? '';
     },
   };
 }

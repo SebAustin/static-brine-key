@@ -305,6 +305,19 @@ export function updateLaw(
   };
 }
 
+/**
+ * An alarm she did not see coming (a Getaway crew's job): Heat jumps to at least `heat`, police
+ * head for `at`, and the cool-down starts over.
+ */
+export function raiseAlarm(law: LawState, tick: number, at: Vec2, heat: number): LawState {
+  return { ...law, heat: Math.min(MAX_HEAT, Math.max(law.heat, heat)), lastAlertTick: tick, lastKnown: { x: at.x, z: at.z } };
+}
+
+/** Add Heat on top of what she has (e.g. a failed Job), restarting the cool-down. */
+export function addHeat(law: LawState, tick: number, at: Vec2, amount: number): LawState {
+  return { ...law, heat: Math.min(MAX_HEAT, law.heat + amount), lastAlertTick: tick, lastKnown: { x: at.x, z: at.z } };
+}
+
 /** How many units work the streets around her at a Heat level. */
 export function policeWanted(level: number): number {
   return level <= 0 ? 2 : Math.min(6, 2 + level);

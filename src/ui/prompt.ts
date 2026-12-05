@@ -20,6 +20,7 @@ export function interactionPrompt(
     if (offer.reason === 'money') return `Respray · needs $${offer.fee}`;
     return `E · Respray ($${offer.fee})`;
   }
+  if (offer.kind === 'accept-job') return `E · Take the Getaway ($${offer.payout})`;
   const vehicle = vehicles.find((v) => v.id === offer.vehicleId);
   if (!vehicle) return '';
   return offer.kind === 'take' ? `E · Take the ${vehicle.colour} ${TYPE_NAMES[vehicle.type]}` : 'E · Get in';

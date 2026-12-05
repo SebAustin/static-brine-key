@@ -4,6 +4,7 @@ import type { PlayerInput } from './input';
 import { interact, interactionOffer, type InteractionOffer } from './interaction';
 import { serviceAt, serviceOffer, useService, watchedByPolice } from './services';
 import { activeReports } from './heat';
+import { acceptJob, ALARM_HEAT, createJobs, offerAt, updateJobs, type JobSite, type JobState } from './jobs';
 import { districtAt, type District, type ParkingSpot, type Spawn, type WorldLayout } from './layout';
 import { headingOf } from './math';
 import { createPedestrian, edgeForPavement, stepPedestrian, type Pedestrian } from './pedestrians';
@@ -25,7 +26,7 @@ import {
 import { footPosition, walk, type FootBody, type ProtagonistState } from './protagonist';
 import { witness, type Onlooker, type Report, type WitnessableIncident } from './witnesses';
 import { heatLevel } from './heat';
-import { NEVER as LAW_NEVER, policeInputs, policeWanted, updateLaw, type LawState, type RouteCache } from './law';
+import { addHeat, NEVER as LAW_NEVER, policeInputs, policeWanted, raiseAlarm, updateLaw, type LawState, type RouteCache } from './law';
 import { SLOT_COUNT, type PoliceAgent } from './police';
 import { randomInRange, seedRng } from './rng';
 import { roadGraphFor, type RoadGraph } from './road-graph';
@@ -84,6 +85,8 @@ export interface WorldState {
   readonly recentRams: readonly { readonly victimId: number; readonly tick: number }[];
   /** Heat, the police, her money and her arrest status. */
   readonly law: LawState;
+  /** Jobs on offer, the one she is on, and how the last one went. */
+  readonly jobs: JobState;
 }
 
 /**
@@ -132,6 +135,8 @@ const RAM_COOLDOWN_TICKS = 5 * 60;
 const PEDESTRIAN_EYE = 1.6;
 /** The Night keeps this many of its most recent Reports. */
 const MAX_REPORTS = 300;
+/** Mixed into the seed for the Jobs' own random stream. */
+const JOB_STREAM = 0x5bd1e995;
 const DRIVER_EYE = 1.2;
 /** Stuck or wrecked traffic, and cars she abandoned, are cleared away only out of her sight. */
 const CLEAR_AWAY_DISTANCE = 60;
@@ -183,6 +188,8 @@ export interface CreateWorldOptions {
   readonly spawn?: Spawn;
   readonly startingVehicle?: StartingVehicle;
   readonly population?: PopulationOptions;
+  /** Fixed Job sites instead of seeded ones. Mainly for tests. */
+  readonly jobs?: readonly JobSite[];
 }
 
 export function createWorld(
@@ -237,6 +244,9 @@ export function createWorld(
     .map((at, id) => pedestrianAt(scene.graph, id, at))
     .filter((p): p is Pedestrian => p !== null);
 
+  // Jobs get their own stream (see JobState.rngState), split off the seed.
+  const jobs = createJobs(scene.graph, layout, options.jobs, (seedRng(seed) ^ JOB_STREAM) >>> 0);
+
   const protagonist: ProtagonistState = {
     mode: 'driving',
     vehicleId: own.id,
@@ -278,6 +288,7 @@ export function createWorld(
         dismissed: [],
         money: options.money ?? 0,
       },
+      jobs,
     },
   };
 }
@@ -356,7 +367,8 @@ function maintainPopulation(state: WorldState, scene: PhysicsScene): WorldState 
 
   // Cars she took and left behind are cleared once she is far away.
   const abandoned = state.vehicles
-    .filter((v) => v.owner === 'civilian' && v.taken && v.driver === null && v.id !== drivenId)
+    // The Getaway crew waits in theirs: it stays while the Job runs.
+    .filter((v) => v.owner === 'civilian' && v.taken && v.driver === null && v.id !== drivenId && v.id !== state.jobs.active?.crewVehicleId)
     .filter((v) => farFrom(centre, v.position, TRAFFIC_RING.despawn))
     .map((v) => v.id);
 
@@ -452,11 +464,18 @@ export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerI
     pressed && service
       ? useService(service, state.protagonist, state.vehicles, state.law.money, activeReports(state.reports, state.tick, state.law.settledAt), state.rngState)
       : null;
+  const accepting = pressed && offered?.kind === 'accept-job' ? offered : null;
+  const accepted = accepting
+    ? acceptJob(state.jobs, accepting.jobId, { tick: state.tick, layout: scene.layout, protagonist: state.protagonist, vehicles: state.vehicles })
+    : { jobs: state.jobs, incidents: [] };
+  const still = { protagonist: state.protagonist, vehicles: state.vehicles, foot: scene.foot, incidents: [], ejectedDriver: null };
   const acted = served
-    ? { protagonist: served.protagonist, vehicles: served.vehicles, foot: scene.foot, incidents: [], ejectedDriver: null }
-    : pressed
-      ? interact(scene.world, scene.layout, state.tick, state.protagonist, state.vehicles, scene.foot)
-      : { protagonist: state.protagonist, vehicles: state.vehicles, foot: scene.foot, incidents: [], ejectedDriver: null };
+    ? { ...still, protagonist: served.protagonist, vehicles: served.vehicles }
+    : accepting
+      ? still
+      : pressed
+        ? interact(scene.world, scene.layout, state.tick, state.protagonist, state.vehicles, scene.foot)
+        : still;
   const money = served?.money ?? state.law.money;
   scene.foot = acted.foot;
   const { protagonist } = acted;
@@ -593,6 +612,37 @@ export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerI
   );
   rng = lawUpdate.rngState;
 
+  // Jobs move on after the law: an arrest this tick fails the Job.
+  const jobTick = updateJobs(accepted.jobs, {
+    tick: state.tick,
+    layout: scene.layout,
+    graph: scene.graph,
+    protagonist: nextProtagonist,
+    vehicles,
+    heat: lawUpdate.law.heat,
+    arrested: lawUpdate.incidents.some((i) => i.kind === 'arrest'),
+    newWitnesses: witnessedCrimes.reduce((n, c) => n + c.witnessCount, 0),
+  });
+  let law: LawState = { ...lawUpdate.law, money: lawUpdate.law.money + jobTick.earned };
+  if (jobTick.alarm) {
+    // The crew's job sets off an alarm: a caller describes the car they piled into.
+    const { at, vehicle } = jobTick.alarm;
+    law = raiseAlarm(law, state.tick, at, ALARM_HEAT);
+    const call: Report = {
+      id: nextReportId++,
+      tick: state.tick,
+      incidentKind: 'crew-collected',
+      witness: { kind: 'caller', id: -1 },
+      district: districtAt(scene.layout, at.x, at.z),
+      position: { x: at.x, y: 0, z: at.z },
+      vehicleType: { value: vehicle.type, confidence: 1 },
+      colour: { value: vehicle.colour, confidence: 1 },
+      outfit: null,
+    };
+    reports = [...reports, call].slice(-MAX_REPORTS);
+  }
+  if (jobTick.heatPenalty > 0) law = addHeat(law, state.tick, nextProtagonist.position, jobTick.heatPenalty);
+
   const stepped: WorldState = {
     ...state,
     tick: state.tick + 1,
@@ -604,8 +654,9 @@ export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerI
     nextPedestrianId,
     district: districtAt(scene.layout, nextProtagonist.position.x, nextProtagonist.position.z),
     interactHeld: input.interact,
-    pendingIncidents: [...state.pendingIncidents, ...witnessedCrimes, ...lawUpdate.incidents],
-    law: lawUpdate.law,
+    pendingIncidents: [...state.pendingIncidents, ...accepted.incidents, ...witnessedCrimes, ...lawUpdate.incidents, ...jobTick.incidents],
+    law,
+    jobs: jobTick.jobs,
     reports,
     nextReportId,
     lastWitnessedTick,
@@ -627,13 +678,18 @@ export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerI
 function offerFor(state: WorldState, scene: PhysicsScene): InteractionOffer {
   const { protagonist, vehicles } = state;
   const car = protagonist.mode === 'driving' ? (vehicles.find((v) => v.id === protagonist.vehicleId) ?? null) : null;
-  // On foot, a vehicle within reach comes first: she can step away from it to use a stash.
+  // A Job marker she is standing at comes first (no accepting once the Night is over). Then, on
+  // foot, a vehicle within reach: she can step away from it to use a stash.
+  const job = nightProgress(state) < 1 ? offerAt(state.jobs, protagonist, vehicles) : null;
+  if (job) return { kind: 'accept-job', jobId: job.id, jobKind: job.kind, payout: job.payout };
   const vehicleOffer = interactionOffer(protagonist, vehicles);
   if (vehicleOffer) return vehicleOffer;
   const service = serviceAt(scene.layout.services, protagonist, car);
-  if (!service) return null;
-  const watched = watchedByPolice(scene.world, state.law.police.map((p) => p.vehicleId), vehicles, protagonist);
-  return serviceOffer(service, watched, state.law.money);
+  if (service) {
+    const watched = watchedByPolice(scene.world, state.law.police.map((p) => p.vehicleId), vehicles, protagonist);
+    return serviceOffer(service, watched, state.law.money);
+  }
+  return null;
 }
 
 const jolt = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): number =>

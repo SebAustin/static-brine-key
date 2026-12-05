@@ -9,7 +9,7 @@ import {
   type Simulation,
   type WorldLayout,
 } from '../../src/sim';
-import { driven, goTo, hold, newSim, pressInteract } from './helpers';
+import { driven, driveTo, goTo, hold, newSim, pressInteract } from './helpers';
 
 export const SECOND = TICK_RATE;
 export const NORTH = 0;
@@ -61,4 +61,48 @@ export function stealVan(options: StealOptions = {}): Simulation {
   const taken = pressInteract(sim);
   expect(driven(taken).type).toBe('van');
   return sim;
+}
+
+/** A Getaway on the test street: the marker on the west pavement, the crew and drop-off up the northbound lane. */
+export const GETAWAY = {
+  kind: 'getaway',
+  marker: { x: -7.6, z: 40 },
+  pickup: { x: -3, z: 150 },
+  dropOff: { x: -3, z: 260 },
+  payout: 500,
+} as const;
+
+export interface GetawayOptions {
+  readonly seed?: number;
+  readonly obstacles?: Obstacle[];
+  readonly population?: PopulationOptions;
+  readonly money?: number;
+}
+
+/** Rosa in her own hatchback at the south end of the test street, with the Getaway on offer. */
+export function getawayStreet(options: GetawayOptions = {}): Simulation {
+  const sim = newSim({
+    seed: options.seed ?? 1,
+    save: { ...newSave(), money: options.money ?? 0 },
+    layout: street(options.obstacles),
+    spawn: { position: { x: -3, z: 0 }, heading: NORTH },
+    population: { ambient: false, ...options.population },
+    jobs: [GETAWAY],
+  });
+  hold(sim, NEUTRAL_INPUT, SECOND);
+  return sim;
+}
+
+/** Drive to the Getaway marker and accept it. */
+export function acceptGetaway(sim: Simulation): void {
+  driveTo(sim, -3, GETAWAY.marker.z);
+  expect(sim.snapshot().interaction).toMatchObject({ kind: 'accept-job', jobKind: 'getaway' });
+  pressInteract(sim);
+}
+
+/** Drive to the crew and wait for them to pile in. */
+export function collectCrew(sim: Simulation): void {
+  driveTo(sim, GETAWAY.pickup.x, GETAWAY.pickup.z);
+  hold(sim, NEUTRAL_INPUT, 2 * SECOND);
+  expect(sim.snapshot().job?.stage).toBe('shake-police');
 }

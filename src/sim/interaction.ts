@@ -2,13 +2,18 @@ import type { Incident } from './incident';
 import { districtAt, type WorldLayout } from './layout';
 import { headingOf, rotate, type Vec3 } from './math';
 import { RAPIER } from './physics';
+import type { JobKind } from './jobs';
 import type { ServiceOffer } from './services';
 import { createFootBody, FOOT_CENTRE_HEIGHT, footShape, removeFootBody, type FootBody, type ProtagonistState } from './protagonist';
 import type { VehicleState } from './vehicle';
 import { VEHICLE_SPECS } from './vehicle-spec';
 
 /** What pressing interact would do right now, for the HUD prompt. */
-export type InteractionOffer = { readonly kind: 'enter' | 'take'; readonly vehicleId: number } | ServiceOffer | null;
+export type InteractionOffer =
+  | { readonly kind: 'enter' | 'take'; readonly vehicleId: number }
+  | ServiceOffer
+  | { readonly kind: 'accept-job'; readonly jobId: number; readonly jobKind: JobKind; readonly payout: number }
+  | null;
 
 /** Getting into a vehicle, as opposed to using a service. */
 export type VehicleOffer = { readonly kind: 'enter' | 'take'; readonly vehicleId: number };

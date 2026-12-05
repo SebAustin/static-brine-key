@@ -20,7 +20,8 @@ export interface Report {
   readonly id: number;
   readonly tick: number;
   readonly incidentKind: IncidentKind;
-  readonly witness: { readonly kind: 'pedestrian' | 'driver' | 'police'; readonly id: number };
+  /** Who filed it: an onlooker, or a caller phoning in an alarm (id -1). */
+  readonly witness: { readonly kind: 'pedestrian' | 'driver' | 'police' | 'caller'; readonly id: number };
   readonly district: District | null;
   readonly position: Vec3;
   readonly vehicleType: Observed<VehicleType> | null;

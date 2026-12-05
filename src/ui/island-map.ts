@@ -14,6 +14,8 @@ const BLOCK = 'rgb(20 24 30 / 45%)';
 const PLAYER = '#ff6b9a';
 /** Respray shops are amber squares, wardrobe stashes violet circles, on both maps. */
 const SERVICE_COLOUR: Record<Service['kind'], string> = { respray: '#ffb347', wardrobe: '#b98cff' };
+/** Jobs: offers are diamonds, the current objective a ring (the HUD's Job colour). */
+const JOB_COLOUR = '#7ae582';
 const PIXELS_PER_METRE = 1;
 const MINIMAP_RADIUS_METRES = 160;
 
@@ -87,6 +89,50 @@ function drawService(ctx: CanvasRenderingContext2D, kind: Service['kind'], x: nu
   ctx.stroke();
 }
 
+function drawJobOffer(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
+  ctx.fillStyle = JOB_COLOUR;
+  ctx.strokeStyle = 'rgb(10 20 28 / 90%)';
+  ctx.lineWidth = Math.max(1.5, size / 3);
+  ctx.beginPath();
+  ctx.moveTo(x, y - size * 1.3);
+  ctx.lineTo(x + size, y);
+  ctx.lineTo(x, y + size * 1.3);
+  ctx.lineTo(x - size, y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+}
+
+function drawObjective(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
+  ctx.strokeStyle = 'rgb(10 20 28 / 90%)';
+  ctx.lineWidth = size * 0.9;
+  ctx.beginPath();
+  ctx.arc(x, y, size, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = JOB_COLOUR;
+  ctx.lineWidth = size * 0.5;
+  ctx.stroke();
+}
+
+/** A small arrow on the minimap's rim pointing at an objective beyond its edge. */
+function drawEdgePointer(ctx: CanvasRenderingContext2D, cx: number, cy: number, dx: number, dy: number, radius: number): void {
+  const angle = Math.atan2(dy, dx);
+  ctx.save();
+  ctx.translate(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius);
+  ctx.rotate(angle);
+  ctx.fillStyle = JOB_COLOUR;
+  ctx.strokeStyle = 'rgb(10 20 28 / 90%)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(7, 0);
+  ctx.lineTo(-5, -6);
+  ctx.lineTo(-5, 6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
 export interface IslandMaps {
   update(snapshot: Snapshot): void;
   toggleFullMap(): void;
@@ -118,6 +164,23 @@ export function createIslandMaps(layout: WorldLayout, minimap: HTMLCanvasElement
       const y = (at.y - centre.y) * zoom + h / 2;
       if (x > -6 && x < w + 6 && y > -6 && y < h + 6) drawService(mini, s.kind, x, y, 5);
     });
+    const toMini = (p: { x: number; z: number }) => {
+      const at = projection.toMap(p.x, p.z);
+      return { x: (at.x - centre.x) * zoom + w / 2, y: (at.y - centre.y) * zoom + h / 2 };
+    };
+    snapshot.jobOffers.forEach((o) => {
+      const at = toMini(o.marker);
+      if (at.x > -8 && at.x < w + 8 && at.y > -8 && at.y < h + 8) drawJobOffer(mini, at.x, at.y, 5);
+    });
+    const goal = snapshot.job?.objective.at;
+    if (goal) {
+      const at = toMini(goal);
+      const dx = at.x - w / 2;
+      const dy = at.y - h / 2;
+      const rim = w / 2 - 10;
+      if (Math.sqrt(dx * dx + dy * dy) < rim) drawObjective(mini, at.x, at.y, 6);
+      else drawEdgePointer(mini, w / 2, h / 2, dx, dy, rim);
+    }
     drawArrow(mini, w / 2, h / 2, snapshot.protagonist.heading, 8);
   };
 
@@ -153,6 +216,15 @@ export function createIslandMaps(layout: WorldLayout, minimap: HTMLCanvasElement
       const at = fit.toMap(s.position.x, s.position.z);
       drawService(full, s.kind, at.x, at.y, 6 * dpr);
     });
+    snapshot.jobOffers.forEach((o) => {
+      const at = fit.toMap(o.marker.x, o.marker.z);
+      drawJobOffer(full, at.x, at.y, 7 * dpr);
+    });
+    const goal = snapshot.job?.objective.at;
+    if (goal) {
+      const at = fit.toMap(goal.x, goal.z);
+      drawObjective(full, at.x, at.y, 9 * dpr);
+    }
     // Legend, bottom left.
     full.textAlign = 'left';
     full.font = `600 ${Math.round(13 * dpr)}px Trebuchet MS, system-ui, sans-serif`;
@@ -160,11 +232,15 @@ export function createIslandMaps(layout: WorldLayout, minimap: HTMLCanvasElement
       [
         ['respray', 'Respray shop'],
         ['wardrobe', 'Wardrobe stash'],
+        ['job', 'Job'],
+        ['objective', 'Objective'],
       ] as const
     ).forEach(([kind, label], i) => {
       const x = 24 * dpr;
       const y = h - (24 + i * 24) * dpr;
-      drawService(full, kind, x, y, 6 * dpr);
+      if (kind === 'job') drawJobOffer(full, x, y, 6 * dpr);
+      else if (kind === 'objective') drawObjective(full, x, y, 6 * dpr);
+      else drawService(full, kind, x, y, 6 * dpr);
       full.fillStyle = '#fff4ec';
       full.strokeStyle = 'rgb(10 20 28 / 85%)';
       full.lineWidth = 4 * dpr;

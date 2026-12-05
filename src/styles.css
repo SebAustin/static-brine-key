@@ -2,6 +2,8 @@
   --colour-ink: #fff4ec;
   --colour-accent: #ff6b9a;
   --colour-teal: #2ec4b6;
+  /** Jobs: markers, objective and the result banner share one colour. */
+  --colour-job: #7ae582;
   --colour-shadow: rgb(8 20 28 / 70%);
   --font-hud: 'Trebuchet MS', 'Avenir Next', system-ui, sans-serif;
   --space-edge: clamp(0.75rem, 0.5rem + 1vw, 1.5rem);
@@ -216,6 +218,70 @@ html, body {
   letter-spacing: 0.06em;
   text-shadow: 0 1px 3px var(--colour-shadow);
   pointer-events: none;
+}
+
+#job {
+  position: fixed;
+  inset: var(--space-edge) 0 auto 0;
+  margin: 0 auto;
+  width: max-content;
+  max-width: min(32rem, 70vw);
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.5rem 1rem 0.55rem 1.1rem;
+  border-left: 4px solid var(--colour-job);
+  border-radius: 4px 14px 14px 4px;
+  background: rgb(15 42 58 / 80%);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+  pointer-events: none;
+}
+
+[data-hud='job-title'] {
+  font-size: 0.75rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--colour-job);
+}
+
+[data-hud='job-objective'] {
+  font-size: clamp(1rem, 0.9rem + 0.4vw, 1.2rem);
+  font-weight: 700;
+}
+
+[data-hud='job-progress'] {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--colour-job) var(--progress, 0%), rgb(255 255 255 / 18%) 0);
+}
+
+#job-result {
+  position: fixed;
+  inset: 22vh 0 auto 0;
+  margin: 0 auto;
+  width: max-content;
+  padding: 0.6rem 1.3rem;
+  border-radius: 6px;
+  background: var(--colour-job);
+  color: #0f2a3a;
+  font-size: clamp(1.05rem, 0.95rem + 0.5vw, 1.35rem);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 40%);
+  pointer-events: none;
+  animation: job-result-in var(--duration-normal, 300ms) cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+#job-result[data-outcome='failed'] {
+  background: #ff4d6d;
+  color: var(--colour-ink);
+}
+
+@keyframes job-result-in {
+  from { opacity: 0; transform: translateY(-12px) scale(0.96); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #job-result { animation: none; }
 }
 
 #full-map {
