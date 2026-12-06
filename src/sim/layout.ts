@@ -13,7 +13,8 @@ export interface Rect {
   readonly maxZ: number;
 }
 
-export type ObstacleKind = 'building' | 'tree' | 'shed' | 'wall';
+/** A barrier is a roadblock across a road into a District that is closed tonight. */
+export type ObstacleKind = 'building' | 'tree' | 'shed' | 'wall' | 'barrier';
 
 /** A solid box in the world: a building, tree, shed wall, sea wall or rail. */
 export interface Obstacle {
@@ -76,6 +77,18 @@ export interface WorldLayout {
   readonly spawnPoints: readonly Spawn[];
   readonly parkingSpots: readonly ParkingSpot[];
   readonly services: readonly Service[];
+  /**
+   * The roads traffic, police and Jobs may use tonight: all of `roads` unless Districts are closed,
+   * when they stop at the barricades. Rendering always draws `roads`.
+   */
+  readonly drivableRoads?: readonly Road[];
+  /** Districts closed tonight (barricaded, no Jobs). */
+  readonly closedDistricts?: readonly District[];
+}
+
+/** The roads vehicles may use on this layout tonight. */
+export function drivableRoads(layout: WorldLayout): readonly Road[] {
+  return layout.drivableRoads ?? layout.roads;
 }
 
 export function contains(rect: Rect, x: number, z: number): boolean {

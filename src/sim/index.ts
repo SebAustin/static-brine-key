@@ -1,6 +1,22 @@
 export { TICK_RATE, TICK_SECONDS, NIGHT_SECONDS } from './constants';
 export { NEUTRAL_INPUT, type PlayerInput } from './input';
-export { newSave, type Save } from './save';
+export {
+  buyUpgrade,
+  DEBT_TOTAL,
+  isFreeNight,
+  LAST_NIGHT,
+  newSave,
+  nightsLeft,
+  parseSave,
+  repay,
+  settle,
+  UPGRADE_PRICES,
+  type Ending,
+  type Save,
+  type UpgradeKind,
+  type Upgrades,
+} from './save';
+export { nightLayout, unlocksFor, type Unlocks } from './unlocks';
 export type {
   ArrestIncident,
   CrewCollectedIncident,
@@ -51,6 +67,7 @@ export {
   createSimulation,
   initSimulation,
   type NightResult,
+  type NightSummary,
   type ReportView,
   type Simulation,
   type SimulationOptions,

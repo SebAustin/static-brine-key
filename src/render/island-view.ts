@@ -35,6 +35,8 @@ const SEA_COLOUR = '#155a70';
 const TREE_COLOUR = '#2d6a4f';
 const WALL_COLOUR = '#c9c3b8';
 const SHED_COLOUR = '#8d6e52';
+/** Roadblocks into Districts closed tonight: hazard yellow, unmistakable. */
+const BARRIER_COLOURS = ['#ffcc00', '#1d1a20'] as const;
 /** Same colours as the map markers: amber for respray shops, violet for wardrobe stashes. */
 const SERVICE_COLOUR: Record<Service['kind'], string> = { respray: '#ffb347', wardrobe: '#b98cff' };
 
@@ -166,6 +168,8 @@ export function createIslandView(layout: WorldLayout): Group {
   if (walls.length > 0) root.add(instanced(walls, unitBox, () => WALL_COLOUR));
   const sheds = byKind('shed');
   if (sheds.length > 0) root.add(instanced(sheds, unitBox, () => SHED_COLOUR));
+  const barriers = byKind('barrier');
+  if (barriers.length > 0) root.add(instanced(barriers, unitBox, (_, i) => BARRIER_COLOURS[i % 2]!));
 
   layout.services.forEach((service) => root.add(serviceMarker(service)));
   return root;

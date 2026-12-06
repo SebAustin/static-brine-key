@@ -149,7 +149,7 @@ describe('simulation facade', () => {
     expect(() => createSimulation({ seed: 1, save: { ...newSave(), night: 0 } })).toThrow(/night/);
     expect(() => createSimulation({ seed: 1, save: { ...newSave(), night: 1.5 } })).toThrow(/night/);
     expect(() => createSimulation({ seed: 1, save: { ...newSave(), money: Infinity } })).toThrow(/money/);
-    const futureSave = { ...newSave(), version: 2 } as unknown as ReturnType<typeof newSave>;
+    const futureSave = { ...newSave(), version: 99 } as unknown as ReturnType<typeof newSave>;
     expect(() => createSimulation({ seed: 1, save: futureSave })).toThrow(/version/);
   });
 });

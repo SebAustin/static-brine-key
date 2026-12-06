@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { initSimulation, NEUTRAL_INPUT, newSave, type Incident, type Snapshot, type Simulation } from '../../src/sim';
-import { BRAKE, disposeSims, driven, driveTo, goTo, hold, newSim, pressInteract, THROTTLE } from './helpers';
+import { BRAKE, disposeSims, driven, driveTo, goTo, hold, newSim, pressInteract, THROTTLE, FULL_ISLAND } from './helpers';
 import { KERB, NORTH, SECOND, SNATCH, snatchStreet, SOUTH, street, takeTarget } from './scenarios';
 
 beforeAll(async () => {
@@ -141,7 +141,7 @@ describe('a Snatch, at the edges', () => {
 
 describe('Snatch offers', () => {
   it('appear on Brine Key alongside Getaways, with a marked car at a kerb', () => {
-    const offers = [1, 2, 3, 4, 5].flatMap((seed) => newSim({ seed, layout: undefined }).snapshot().jobOffers);
+    const offers = [1, 2, 3, 4, 5].flatMap((seed) => newSim({ seed, layout: undefined, save: FULL_ISLAND }).snapshot().jobOffers);
     const snatches = offers.filter((o) => o.kind === 'snatch');
     expect(snatches.length).toBeGreaterThan(0);
     expect(offers.some((o) => o.kind === 'getaway')).toBe(true);

@@ -59,8 +59,8 @@ describe('respray shops', () => {
 });
 
 describe('wardrobe stashes', () => {
-  it('change her clothes, so on-foot Reports go stale', () => {
-    const sim = stealVan({ population: { pedestrians: [WITNESS] } });
+  it('change her clothes for a small fee, so on-foot Reports go stale', () => {
+    const sim = stealVan({ money: 100, population: { pedestrians: [WITNESS] } });
     const outfitReports = (s: Snapshot) => s.reports.filter((r) => r.outfit !== null);
     expect(outfitReports(sim.snapshot()).length).toBeGreaterThan(0);
     pressInteract(sim);
@@ -70,11 +70,21 @@ describe('wardrobe stashes', () => {
     expect(sim.snapshot().interaction).toMatchObject({ kind: 'change-clothes', available: true });
     const changed = pressInteract(sim);
     expect(changed.protagonist.outfit).not.toBe('pink-jacket');
+    expect(changed.money).toBe(60);
     expect(fresh(changed)).toEqual([]);
+  });
+
+  it('refuse a change without the money', () => {
+    const sim = stealVan({ money: 20, population: { pedestrians: [WITNESS] } });
+    pressInteract(sim);
+    goTo(sim, WARDROBE.x - 1, WARDROBE.z, 0.6);
+    expect(sim.snapshot().interaction).toMatchObject({ kind: 'change-clothes', available: false, reason: 'money' });
+    expect(pressInteract(sim).protagonist.outfit).toBe('pink-jacket');
   });
 
   it('refuse a change in front of the police', () => {
     const sim = stealVan({
+      money: 100,
       population: { pedestrians: [WITNESS], police: [{ position: { x: 3, z: 60 }, heading: SOUTH }] },
     });
     pressInteract(sim);
@@ -92,7 +102,7 @@ describe('wardrobe stashes', () => {
 
 describe('stale Reports', () => {
   it('come back to life if she gets back into the vehicle they describe', () => {
-    const sim = stealVan({ population: { pedestrians: [WITNESS] } });
+    const sim = stealVan({ money: 100, population: { pedestrians: [WITNESS] } });
     pressInteract(sim);
     goTo(sim, WARDROBE.x - 1, WARDROBE.z, 0.6);
     pressInteract(sim);

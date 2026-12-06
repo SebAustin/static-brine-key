@@ -1,18 +1,41 @@
 import './styles.css';
 import { advanceClock } from './app/fixed-step';
+import { clearSave, loadSave, storeSave } from './app/save-store';
 import { combineInputs, readConnectedGamepads } from './input/gamepad';
 import { createKeyboardInput } from './input/keyboard';
 import { createWorldView } from './render/scene';
-import { brineKey, createSimulation, initSimulation, newSave, type Snapshot, type Spawn } from './sim';
+import {
+  brineKey,
+  buyUpgrade,
+  createSimulation,
+  initSimulation,
+  LAST_NIGHT,
+  newSave,
+  nightLayout,
+  nightsLeft,
+  repay,
+  settle,
+  unlocksFor,
+  type NightSummary,
+  type Save,
+  type Snapshot,
+  type Spawn,
+  type UpgradeKind,
+} from './sim';
+import { moneyLabel } from './ui/heat-meter';
 import { createHud } from './ui/hud';
 import { createIslandMaps } from './ui/island-map';
+import { debtLabel, repayable, summaryRows, upgradeOffer } from './ui/night-panel';
 
 declare global {
   interface Window {
-    /** Read-only hook for browser smoke tests and debugging. */
-    __static?: { readonly snapshot: () => Snapshot };
+    /** Hook for browser smoke tests and debugging: read the world, or jump to dawn. */
+    __static?: { readonly snapshot: () => Snapshot; readonly dawn: () => void };
   }
 }
+
+/** Set before reloading into the next Night, so it starts without the title screen. */
+const AUTOSTART = 'static.autostart';
 
 function readSeed(): number {
   const fromUrl = Number(new URLSearchParams(window.location.search).get('seed'));
@@ -37,21 +60,130 @@ function readSpawn(): Spawn | undefined {
   return { position: { x, z }, heading: (degrees * Math.PI) / 180 };
 }
 
-async function start(): Promise<void> {
-  const canvas = document.querySelector<HTMLCanvasElement>('#game');
-  const minimap = document.querySelector<HTMLCanvasElement>('#minimap');
-  const fullMap = document.querySelector<HTMLCanvasElement>('#full-map');
-  if (!canvas || !minimap || !fullMap) throw new Error('Page markup is missing a canvas');
+function element<T extends HTMLElement>(selector: string): T {
+  const found = document.querySelector<T>(selector);
+  if (!found) throw new Error(`Page markup is missing ${selector}`);
+  return found;
+}
 
-  await initSimulation();
-  const layout = brineKey();
-  const spawn = readSpawn();
-  const sim = createSimulation({ seed: readSeed(), save: newSave(), layout, ...(spawn ? { spawn } : {}) });
+/** Go to the next Night: a fresh page load keeps each Night's world and renderer independent. */
+function nextNight(): void {
+  sessionStorage.setItem(AUTOSTART, '1');
+  window.location.reload();
+}
+
+function showEnding(save: Save): void {
+  const screen = element('#ending');
+  const repaid = save.ending === 'repaid';
+  element('[data-ending="kicker"]').textContent = repaid ? 'The Debt' : `Dawn after Night ${save.night - 1}`;
+  element('[data-ending="heading"]').textContent = repaid ? 'Paid in full.' : 'The Debt stands.';
+  element('[data-ending="text"]').textContent = repaid
+    ? 'Rosa is free and clear. Brine Key is still listening, and the Nights are hers now: no deadline, no debt.'
+    : 'Five Nights are gone and the money is not there. The collectors keep the station. Rosa starts again from nothing.';
+  const go = element<HTMLButtonElement>('[data-ending="go"]');
+  go.textContent = repaid ? 'Play a Free Night' : 'Start over';
+  go.onclick = () => {
+    if (!repaid) clearSave(localStorage);
+    nextNight();
+  };
+  screen.hidden = false;
+  go.focus();
+}
+
+/** The dawn summary: how the Night went, then repay The Debt, buy upgrades, go on. */
+function showSummary(initial: Save, summary: NightSummary, persist: boolean): void {
+  let save = initial;
+  const keep = (next: Save) => {
+    save = next;
+    if (persist) storeSave(localStorage, save);
+    render();
+  };
+  const rows = element('[data-summary="rows"]');
+  const repayButton = element<HTMLButtonElement>('[data-summary="repay"]');
+  const upgradeButtons: Record<UpgradeKind, HTMLButtonElement> = {
+    engine: element<HTMLButtonElement>('[data-summary="engine"]'),
+    armour: element<HTMLButtonElement>('[data-summary="armour"]'),
+  };
+  const next = element<HTMLButtonElement>('[data-summary="next"]');
+
+  const render = () => {
+    element('[data-summary="kicker"]').textContent = `Night ${save.night - 1} · ${moneyLabel(save.money)} in hand`;
+    rows.replaceChildren(
+      ...summaryRows(summary).flatMap(({ label, value }) => {
+        const dt = document.createElement('dt');
+        dt.textContent = label;
+        const dd = document.createElement('dd');
+        dd.textContent = value;
+        return [dt, dd];
+      }),
+    );
+    const settled = settle(save);
+    element('[data-summary="debt"]').textContent =
+      save.ending === 'repaid' ? 'The Debt is paid.' : debtLabel(save.debt, nightsLeft(save), false);
+    const pay = repayable(save);
+    repayButton.hidden = pay === 0;
+    repayButton.textContent = `Repay ${moneyLabel(pay)}`;
+    (Object.keys(upgradeButtons) as UpgradeKind[]).forEach((kind) => {
+      const offer = upgradeOffer(save, kind);
+      upgradeButtons[kind].textContent = offer.label;
+      upgradeButtons[kind].disabled = !offer.enabled;
+    });
+    next.textContent = settled.ending === 'failed' ? 'Face the morning' : 'Next Night';
+  };
+
+  // Buttons that vanish or grey out after use hand keyboard focus on to Next Night.
+  const keepFocus = (button: HTMLButtonElement) => {
+    if (button.hidden || button.disabled) next.focus();
+  };
+  repayButton.onclick = () => {
+    keep(repay(save, repayable(save)));
+    if (save.ending === 'repaid') {
+      element('#summary').hidden = true;
+      showEnding(save);
+      return;
+    }
+    keepFocus(repayButton);
+  };
+  (Object.keys(upgradeButtons) as UpgradeKind[]).forEach((kind) => {
+    upgradeButtons[kind].onclick = () => {
+      keep(buyUpgrade(save, kind));
+      keepFocus(upgradeButtons[kind]);
+    };
+  });
+  next.onclick = () => {
+    keep(settle(save));
+    element('#summary').hidden = true;
+    if (save.ending === 'failed') showEnding(save);
+    else nextNight();
+  };
+
+  keep(save);
+  element('#summary').hidden = false;
+  next.focus();
+}
+
+interface NightOptions {
+  readonly save: Save;
+  readonly seed: number;
+  readonly spawn?: Spawn;
+  /** Store progress in the browser (off for `?seed=`/`?spawn=` test and filming runs). */
+  readonly persist: boolean;
+}
+
+async function playNight({ save, seed, spawn, persist }: NightOptions): Promise<void> {
+  const canvas = element<HTMLCanvasElement>('#game');
+  const minimap = element<HTMLCanvasElement>('#minimap');
+  const fullMap = element<HTMLCanvasElement>('#full-map');
+
+  // The island as it stands tonight (closed Districts barricaded): the same object the simulation uses.
+  const layout = nightLayout(brineKey(), unlocksFor(save.night));
+  const sim = createSimulation({ seed, save, layout, ...(spawn ? { spawn } : {}) });
   const view = createWorldView(canvas, layout);
   const hud = createHud(document.body);
   const maps = createIslandMaps(layout, minimap, fullMap);
   window.addEventListener('keydown', (event) => {
-    if (event.repeat) return;
+    // While a screen (summary, ending) is up, the map keys belong to it, not the game.
+    if (event.repeat || document.querySelector('.screen:not([hidden])')) return;
     if (event.code === 'KeyM' && !event.metaKey && !event.ctrlKey) maps.toggleFullMap();
     if (event.code === 'Escape' && maps.isFullMapOpen) maps.toggleFullMap();
   });
@@ -61,20 +193,22 @@ async function start(): Promise<void> {
   window.addEventListener('resize', fit);
   fit();
 
-  window.__static = Object.freeze({ snapshot: () => sim.snapshot() });
+  let dawnForced = false;
+  window.__static = Object.freeze({ snapshot: () => sim.snapshot(), dawn: () => void (dawnForced = true) });
 
   let previous = sim.snapshot();
   let accumulator = 0;
   let lastTime = performance.now();
+  let running = true;
 
-  const frame = (now: number): void => {
-    try {
-      runFrame(now);
-      requestAnimationFrame(frame);
-    } catch (error) {
-      // Stop the loop visibly rather than freezing on a silent exception (e.g. a lost WebGL context).
-      showFatal(error);
-    }
+  const endTheNight = (): void => {
+    running = false;
+    const before = sim.snapshot().stats;
+    const { save: next, incidents } = sim.endNight();
+    // A Job still running at dawn fails as the Night ends: count it.
+    const summary = { ...before, jobsFailed: before.jobsFailed + incidents.filter((i) => i.kind === 'job-failed' && i.reason === 'dawn').length };
+    if (persist) storeSave(localStorage, next);
+    showSummary(next, summary, persist);
   };
 
   const runFrame = (now: number): void => {
@@ -96,8 +230,92 @@ async function start(): Promise<void> {
     view.render(previous, current, step.alpha, frameSeconds);
     hud.update(current);
     maps.update(current);
+    if (current.dawn || dawnForced) endTheNight();
+  };
+
+  const frame = (now: number): void => {
+    if (!running) return;
+    try {
+      runFrame(now);
+      requestAnimationFrame(frame);
+    } catch (error) {
+      // Stop the loop visibly rather than freezing on a silent exception (e.g. a lost WebGL context).
+      showFatal(error);
+    }
   };
   requestAnimationFrame(frame);
+}
+
+/** The title screen: Continue the stored save, start a New game, or Reset the save. */
+function showTitle(stored: Save | null, start: (save: Save) => void): void {
+  const screen = element('#title');
+  const line = element('[data-title="save"]');
+  const resume = element<HTMLButtonElement>('[data-title="continue"]');
+  const fresh = element<HTMLButtonElement>('[data-title="new"]');
+  const reset = element<HTMLButtonElement>('[data-title="reset"]');
+  const playable = stored !== null && stored.ending !== 'failed';
+
+  line.textContent = !stored
+    ? 'No saved game.'
+    : stored.ending === 'repaid'
+      ? `Free Night ${stored.night} · ${moneyLabel(stored.money)} in hand`
+      : stored.ending === 'failed'
+        ? 'Your last story ended unpaid.'
+        : `Night ${stored.night} · ${moneyLabel(stored.money)} in hand · ${debtLabel(stored.debt, nightsLeft(stored), false)}`;
+  resume.hidden = !playable;
+  reset.hidden = stored === null;
+  let confirming = false;
+  reset.textContent = 'Reset save';
+
+  const begin = (save: Save) => {
+    screen.hidden = true;
+    start(save);
+  };
+  resume.onclick = () => stored && begin(stored);
+  fresh.onclick = () => {
+    clearSave(localStorage);
+    const save = newSave();
+    storeSave(localStorage, save);
+    begin(save);
+  };
+  reset.onclick = () => {
+    // Two presses: a reset cannot be undone.
+    if (!confirming) {
+      confirming = true;
+      reset.textContent = 'Press again to erase your progress';
+      return;
+    }
+    clearSave(localStorage);
+    showTitle(null, start);
+  };
+  screen.hidden = false;
+  (playable ? resume : fresh).focus();
+}
+
+async function start(): Promise<void> {
+  await initSimulation();
+  const params = new URLSearchParams(window.location.search);
+  const spawn = readSpawn();
+  // `?seed=` or `?spawn=` runs are for tests and filming: straight in, nothing saved.
+  if (params.has('seed') || spawn) {
+    sessionStorage.removeItem(AUTOSTART);
+    await playNight({ save: newSave(), seed: readSeed(), ...(spawn ? { spawn } : {}), persist: false });
+    return;
+  }
+  const stored = loadSave(localStorage);
+  // Closed at the last dawn before settling (a reload on the summary): finish that dawn first,
+  // so the deadline can't be dodged.
+  if (stored && stored.ending === null && stored.night > LAST_NIGHT) {
+    showSummary(stored, { moneyEarned: 0, jobsCompleted: 0, jobsFailed: 0, peakHeat: 0, arrests: 0 }, true);
+    return;
+  }
+  const play = (save: Save) => playNight({ save, seed: readSeed(), persist: true }).catch(showFatal);
+  if (sessionStorage.getItem(AUTOSTART)) {
+    sessionStorage.removeItem(AUTOSTART);
+    play(stored && stored.ending !== 'failed' ? stored : newSave());
+    return;
+  }
+  showTitle(stored, play);
 }
 
 start().catch(showFatal);

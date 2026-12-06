@@ -35,6 +35,9 @@ export function newSim(
   return sim;
 }
 
+/** A save on Night 4: every District and Job type is open, so Brine Key tests see the whole island. */
+export const FULL_ISLAND = { ...newSave(), night: 4 };
+
 /** Free every simulation created by newSim, releasing its WebAssembly physics memory. */
 export function disposeSims(): void {
   live.splice(0).forEach((sim) => sim.dispose());

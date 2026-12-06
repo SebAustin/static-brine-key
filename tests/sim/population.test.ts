@@ -9,7 +9,7 @@ import {
   type VehicleState,
   type WorldLayout,
 } from '../../src/sim';
-import { disposeSims, driven, goTo, hold, last, newSim, pressInteract, THROTTLE } from './helpers';
+import { disposeSims, driven, goTo, hold, last, newSim, pressInteract, THROTTLE, FULL_ISLAND } from './helpers';
 
 const SECOND = TICK_RATE;
 const NORTH = 0;
@@ -172,7 +172,7 @@ describe('living streets on Brine Key', () => {
   const backroads = { position: { x: 420, z: 100 }, heading: NORTH };
 
   it('fills the streets around her with traffic and pedestrians, and only around her', () => {
-    const sim = newSim({ layout: undefined, spawn: motelStrip });
+    const sim = newSim({ layout: undefined, spawn: motelStrip, save: FULL_ISLAND });
     const run = hold(sim, NEUTRAL_INPUT, 15 * SECOND);
     const end = last(run);
     expect(traffic(end).length).toBeGreaterThan(0);
@@ -185,7 +185,7 @@ describe('living streets on Brine Key', () => {
 
   it('is busier on the Motel Strip than in the Backroads', () => {
     const crowd = (spawn: typeof motelStrip) => {
-      const sim = newSim({ layout: undefined, spawn });
+      const sim = newSim({ layout: undefined, spawn, save: FULL_ISLAND });
       const end = last(hold(sim, NEUTRAL_INPUT, 15 * SECOND));
       return end.pedestrians.length + traffic(end).length;
     };
@@ -193,7 +193,7 @@ describe('living streets on Brine Key', () => {
   });
 
   it('keeps its traffic from crashing into anything while she waits', () => {
-    const sim = newSim({ layout: undefined, spawn: motelStrip });
+    const sim = newSim({ layout: undefined, spawn: motelStrip, save: FULL_ISLAND });
     const end = last(hold(sim, NEUTRAL_INPUT, 60 * SECOND));
     const wrecks = traffic(end).filter((v) => v.damage > 0).map((v) => `${v.id}:${v.damage.toFixed(2)}`);
     expect(wrecks).toEqual([]);
@@ -204,7 +204,7 @@ describe('living streets on Brine Key', () => {
     'keeps traffic flowing for minutes without gridlock, and never drives through anyone',
     () => {
       // Soak test (review finding): problems such as cars circling a junction appear only over minutes.
-      const sim = newSim({ layout: undefined, spawn: motelStrip, seed: 11 });
+      const sim = newSim({ layout: undefined, spawn: motelStrip, seed: 11, save: FULL_ISLAND });
       const island = brineKey();
       const onRoad = (x: number, z: number) =>
         island.roads.some((r) => {
@@ -246,7 +246,7 @@ describe('living streets on Brine Key', () => {
 
   it('is reproducible: the same seed brings the same traffic and pedestrians', () => {
     const play = () => {
-      const sim = newSim({ layout: undefined, spawn: motelStrip, seed: 5 });
+      const sim = newSim({ layout: undefined, spawn: motelStrip, seed: 5, save: FULL_ISLAND });
       const end = last(hold(sim, NEUTRAL_INPUT, 15 * SECOND));
       return { vehicles: end.vehicles, pedestrians: end.pedestrians };
     };

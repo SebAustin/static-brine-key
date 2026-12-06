@@ -46,6 +46,29 @@ function renderIsland(layout: WorldLayout, projection: MapProjection, width: num
     .filter((o) => o.kind === 'building' || o.kind === 'shed')
     .forEach((o) => ctx.fillRect(...rect(o.centre.x - o.halfExtents.x, o.centre.x + o.halfExtents.x, o.centre.z - o.halfExtents.z, o.centre.z + o.halfExtents.z)));
 
+  // Districts closed tonight: hatched over, so it is plain where she cannot go yet.
+  const closed = new Set(layout.closedDistricts ?? []);
+  layout.districts
+    .filter(({ district }) => closed.has(district))
+    .forEach(({ area }) => {
+      const [x, y, w, h] = rect(area.minX, area.maxX, area.minZ, area.maxZ);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x, y, w, h);
+      ctx.clip();
+      ctx.fillStyle = 'rgb(8 14 20 / 55%)';
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = 'rgb(255 204 0 / 35%)';
+      ctx.lineWidth = 3;
+      for (let d = -h; d < w; d += 14) {
+        ctx.beginPath();
+        ctx.moveTo(x + d, y + h);
+        ctx.lineTo(x + d + h, y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    });
+
   ctx.lineCap = 'square';
   layout.roads.forEach((road) => {
     const a = projection.toMap(road.from.x, road.from.z);
@@ -208,7 +231,7 @@ export function createIslandMaps(layout: WorldLayout, minimap: HTMLCanvasElement
     layout.districts.forEach(({ district, area }) => {
       // Offset from the centre: the Strip boulevard runs through the middle of several Districts.
       const at = fit.toMap((area.minX + area.maxX) / 2, area.minZ + (area.maxZ - area.minZ) * 0.62);
-      const label = districtLabel(district).toUpperCase();
+      const label = `${districtLabel(district).toUpperCase()}${(layout.closedDistricts ?? []).includes(district) ? ' · CLOSED TONIGHT' : ''}`;
       full.strokeText(label, at.x, at.y);
       full.fillText(label, at.x, at.y);
     });

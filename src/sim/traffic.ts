@@ -83,7 +83,11 @@ export function chooseNextEdge(graph: RoadGraph, edge: RoadEdge, rngState: numbe
   const options = (graph.outgoing.get(edge.to) ?? []).filter((id) => graph.edges[id]!.to !== edge.from);
   const throughRoutes = options.filter((id) => !graph.nodes[graph.edges[id]!.to]!.deadEnd);
   const pool = throughRoutes.length > 0 ? throughRoutes : options;
-  if (pool.length === 0) return { edgeId: null, rngState };
+  if (pool.length === 0) {
+    // A dead end (a road's end, or a barricade on a Night when a District is closed): turn back.
+    const back = (graph.outgoing.get(edge.to) ?? []).find((id) => graph.edges[id]!.to === edge.from);
+    return { edgeId: back ?? null, rngState };
+  }
   const roll = randomInRange(rngState, 0, pool.length);
   return { edgeId: pool[Math.min(pool.length - 1, Math.floor(roll.value))]!, rngState: roll.state };
 }

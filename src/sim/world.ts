@@ -17,11 +17,12 @@ import {
   updateJobs,
   withJobVehicle,
   withTailSetOff,
+  type JobKind,
   type JobSite,
   type JobState,
 } from './jobs';
 import { distancesTo, policeCanSee } from './police';
-import { districtAt, type District, type ParkingSpot, type Spawn, type WorldLayout } from './layout';
+import { districtAt, drivableRoads, type District, type ParkingSpot, type Spawn, type WorldLayout } from './layout';
 import { headingOf } from './math';
 import { createPedestrian, edgeForPavement, stepPedestrian, type Pedestrian } from './pedestrians';
 import { RAPIER } from './physics';
@@ -67,7 +68,8 @@ import {
   type VehicleRecord,
   type VehicleState,
 } from './vehicle';
-import { VEHICLE_COLOURS, VEHICLE_SPECS, VEHICLE_TYPES, type VehicleColour, type VehicleType } from './vehicle-spec';
+import { VEHICLE_COLOURS, VEHICLE_SPECS, VEHICLE_TYPES, type VehicleColour, type VehicleSpec, type VehicleType } from './vehicle-spec';
+import type { Upgrades } from './save';
 
 /**
  * The gameplay state of a Night. Immutable: each tick produces a new WorldState.
@@ -103,6 +105,17 @@ export interface WorldState {
   readonly law: LawState;
   /** Jobs on offer, the one she is on, and how the last one went. */
   readonly jobs: JobState;
+  /** How the Night has gone so far, for the dawn summary. */
+  readonly stats: NightStats;
+}
+
+/** How a Night went: shown on the summary at dawn. */
+export interface NightStats {
+  readonly startMoney: number;
+  readonly peakHeat: number;
+  readonly jobsCompleted: number;
+  readonly jobsFailed: number;
+  readonly arrests: number;
 }
 
 /**
@@ -195,8 +208,14 @@ function buildWorld(layout: WorldLayout): RAPIER.World {
 }
 
 /** Add a vehicle to physics and return its first state. */
-function addVehicle(scene: PhysicsScene, record: Omit<VehicleRecord, 'steer' | 'damage' | 'spawnedAt'>, spawn: Spawn, tick = 0): VehicleState {
-  const body = createVehicleBody(scene.world, record.id, VEHICLE_SPECS[record.type], spawn);
+function addVehicle(
+  scene: PhysicsScene,
+  record: Omit<VehicleRecord, 'steer' | 'damage' | 'spawnedAt'>,
+  spawn: Spawn,
+  tick = 0,
+  spec: VehicleSpec = VEHICLE_SPECS[record.type],
+): VehicleState {
+  const body = createVehicleBody(scene.world, record.id, spec, spawn);
   scene.vehicles.set(record.id, body);
   return readVehicle(body, { ...record, damage: 0, steer: 0, spawnedAt: tick });
 }
@@ -208,6 +227,10 @@ export interface CreateWorldOptions {
   readonly population?: PopulationOptions;
   /** Fixed Job sites instead of seeded ones. Mainly for tests. */
   readonly jobs?: readonly JobSite[];
+  /** Job types open tonight (default: all). */
+  readonly jobKinds?: readonly JobKind[];
+  /** Upgrades bought for her own car. */
+  readonly upgrades?: Upgrades;
 }
 
 export function createWorld(
@@ -222,7 +245,7 @@ export function createWorld(
   const scene: PhysicsScene = {
     world: buildWorld(layout),
     layout,
-    graph: roadGraphFor(layout.roads),
+    graph: roadGraphFor(drivableRoads(layout)),
     vehicles: new Map(),
     ambient: options.population?.ambient ?? true,
     foot: null,
@@ -230,10 +253,13 @@ export function createWorld(
     tailRoutes: new Map(),
   };
 
+  const ownRecord = options.startingVehicle ?? OWN_CAR;
   const own = addVehicle(
     scene,
-    { id: 0, ...(options.startingVehicle ?? OWN_CAR), owner: 'protagonist', driver: 'protagonist', taken: false },
+    { id: 0, ...ownRecord, owner: 'protagonist', driver: 'protagonist', taken: false },
     options.spawn ?? spawnRoll.value,
+    0,
+    upgradedSpec(VEHICLE_SPECS[ownRecord.type], options.upgrades),
   );
   const vehicles: VehicleState[] = [own];
   layout.parkingSpots.forEach((spot, i) => {
@@ -264,7 +290,7 @@ export function createWorld(
     .filter((p): p is Pedestrian => p !== null);
 
   // Jobs get their own stream (see JobState.rngState), split off the seed.
-  const jobs = createJobs(scene.graph, layout, options.jobs, (seedRng(seed) ^ JOB_STREAM) >>> 0);
+  const jobs = createJobs(scene.graph, layout, options.jobs, (seedRng(seed) ^ JOB_STREAM) >>> 0, options.jobKinds);
 
   const protagonist: ProtagonistState = {
     mode: 'driving',
@@ -308,6 +334,7 @@ export function createWorld(
         money: options.money ?? 0,
       },
       jobs,
+      stats: { startMoney: options.money ?? 0, peakHeat: 0, jobsCompleted: 0, jobsFailed: 0, arrests: 0 },
     },
   };
 }
@@ -339,6 +366,15 @@ function driveAllTraffic(state: WorldState, scene: PhysicsScene, vehicles: reado
     return result.agent;
   });
   return { inputs, agents, rngState: rng };
+}
+
+/** Her own car with the upgrades she has bought: a tuned engine, a reinforced frame. */
+export function upgradedSpec(spec: VehicleSpec, upgrades: Upgrades | undefined): VehicleSpec {
+  return {
+    ...spec,
+    ...(upgrades?.engine ? { engineForce: spec.engineForce * 1.2, topSpeed: spec.topSpeed * 1.1 } : {}),
+    ...(upgrades?.armour ? { durability: spec.durability * 1.6 } : {}),
+  };
 }
 
 /** She must be this far from a Tail's car when it sets off. */
@@ -755,8 +791,18 @@ export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerI
   }
   if (jobTick.heatPenalty > 0) law = addHeat(law, state.tick, nextProtagonist.position, jobTick.heatPenalty);
 
+  const newIncidents = [...accepted.incidents, ...lawUpdate.incidents, ...jobTick.incidents];
+  const stats: NightStats = {
+    ...state.stats,
+    peakHeat: Math.max(state.stats.peakHeat, law.heat),
+    jobsCompleted: state.stats.jobsCompleted + newIncidents.filter((i) => i.kind === 'job-completed').length,
+    jobsFailed: state.stats.jobsFailed + newIncidents.filter((i) => i.kind === 'job-failed').length,
+    arrests: state.stats.arrests + newIncidents.filter((i) => i.kind === 'arrest').length,
+  };
+
   const stepped: WorldState = {
     ...state,
+    stats,
     tick: state.tick + 1,
     rngState: rng,
     protagonist: nextProtagonist,

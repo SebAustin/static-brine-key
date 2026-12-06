@@ -12,7 +12,8 @@ import type { PoliceView } from './police';
 import type { District, Spawn, WorldLayout } from './layout';
 import type { ProtagonistState } from './protagonist';
 import { assertPhysicsLoaded, initPhysics } from './physics';
-import { assertValidSave, type Save } from './save';
+import { assertValidSave, isFreeNight, nightsLeft, type Save } from './save';
+import { nightLayout, unlocksFor } from './unlocks';
 import type { VehicleState } from './vehicle';
 import { createWorld, SEEN_FLAG_TICKS, elapsedSeconds, nightProgress, stepWorld, type StartingVehicle, type WorldState } from './world';
 
@@ -58,6 +59,27 @@ export interface Snapshot {
   readonly job: JobView | null;
   /** How her last Job went, for on-screen feedback. */
   readonly lastJobResult: JobResult | null;
+  /** What she still owes on The Debt (as of the start of this Night). */
+  readonly debt: number;
+  /** Nights left to repay it, this one included; 0 in Free Nights. */
+  readonly nightsLeft: number;
+  /** True once The Debt is repaid: an endless Free Night with no deadline. */
+  readonly freeNight: boolean;
+  /** True from dawn on: the Night is over and should be ended (`endNight`). */
+  readonly dawn: boolean;
+  /** Districts barricaded tonight. */
+  readonly closedDistricts: readonly District[];
+  /** How the Night has gone, for the dawn summary. */
+  readonly stats: NightSummary;
+}
+
+/** The dawn summary: money earned (net of fines and spending), Jobs done and failed, peak Heat, arrests. */
+export interface NightSummary {
+  readonly moneyEarned: number;
+  readonly jobsCompleted: number;
+  readonly jobsFailed: number;
+  readonly peakHeat: number;
+  readonly arrests: number;
 }
 
 /** What a finished Night hands back: the save for the next Night and every Incident not yet drained. */
@@ -123,7 +145,7 @@ function reportViews(world: WorldState, vehicle: VehicleState | null): ReportVie
   return world.reports.map((r) => ({ ...r, stale: !active.has(r) || !matchesReport(world.protagonist, vehicle, [r]) }));
 }
 
-function toSnapshot(world: WorldState): Snapshot {
+function toSnapshot(world: WorldState, save: Save, layout: WorldLayout): Snapshot {
   const vehicle =
     world.protagonist.mode === 'driving'
       ? (world.vehicles.find((v) => v.id === (world.protagonist as { vehicleId: number }).vehicleId) ?? null)
@@ -148,6 +170,18 @@ function toSnapshot(world: WorldState): Snapshot {
     jobOffers: world.jobs.active ? [] : world.jobs.offers,
     job: jobView(world.jobs, world.protagonist, world.vehicles, world.law.heat),
     lastJobResult: world.jobs.lastResult,
+    debt: save.debt,
+    nightsLeft: nightsLeft(save),
+    freeNight: isFreeNight(save),
+    dawn: nightProgress(world) >= 1,
+    closedDistricts: layout.closedDistricts ?? [],
+    stats: {
+      moneyEarned: world.law.money - world.stats.startMoney,
+      jobsCompleted: world.stats.jobsCompleted,
+      jobsFailed: world.stats.jobsFailed,
+      peakHeat: Math.round(world.stats.peakHeat),
+      arrests: world.stats.arrests,
+    },
   });
 }
 
@@ -158,8 +192,13 @@ export function createSimulation({ seed, save, layout, spawn, startingVehicle, p
   // Defensive copy: the caller may mutate their object after handing it over.
   const startingSave: Save = Object.freeze({ ...save });
 
-  const created = createWorld(seed, startingSave.night, layout ?? brineKey(), {
+  // The island as it stands tonight: Districts not yet open are barricaded (see unlocks.ts).
+  const unlocks = unlocksFor(startingSave.night);
+  const tonight = nightLayout(layout ?? brineKey(), unlocks);
+  const created = createWorld(seed, startingSave.night, tonight, {
     money: startingSave.money,
+    jobKinds: unlocks.jobs,
+    upgrades: startingSave.upgrades,
     ...(spawn ? { spawn } : {}),
     ...(startingVehicle ? { startingVehicle } : {}),
     ...(population ? { population } : {}),
@@ -167,7 +206,7 @@ export function createSimulation({ seed, save, layout, spawn, startingVehicle, p
   });
   const scene = created.scene;
   let world = created.state;
-  let current = toSnapshot(world);
+  let current = toSnapshot(world, startingSave, tonight);
   let ended = false;
 
   const assertRunning = (): void => {
@@ -183,7 +222,7 @@ export function createSimulation({ seed, save, layout, spawn, startingVehicle, p
     tick(input) {
       assertRunning();
       world = stepWorld(world, scene, sanitizeInput(input));
-      current = toSnapshot(world);
+      current = toSnapshot(world, startingSave, tonight);
     },
     snapshot() {
       return current;

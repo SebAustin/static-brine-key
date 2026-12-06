@@ -9,6 +9,8 @@ import type { Report } from './witnesses';
 
 /** What a respray costs. */
 export const RESPRAY_FEE = 150;
+/** What a change of clothes at a stash costs. */
+export const OUTFIT_FEE = 40;
 /** How close to a respray bay her vehicle must be. */
 const BAY_REACH = 4;
 /** How close to a wardrobe stash she must stand. */
@@ -18,7 +20,7 @@ const BAY_SPEED = 1.5;
 
 export type ServiceOffer =
   | { readonly kind: 'respray'; readonly available: boolean; readonly reason?: 'watched' | 'money'; readonly fee: number }
-  | { readonly kind: 'change-clothes'; readonly available: boolean; readonly reason?: 'watched' };
+  | { readonly kind: 'change-clothes'; readonly available: boolean; readonly reason?: 'watched' | 'money'; readonly fee: number };
 
 const near = (s: Service, x: number, z: number, reach: number) =>
   (s.position.x - x) ** 2 + (s.position.z - z) ** 2 <= reach * reach;
@@ -35,7 +37,11 @@ export function serviceAt(services: readonly Service[], protagonist: Protagonist
 
 /** What the service she is at would do, given whether police can see her and what she can pay. */
 export function serviceOffer(service: Service, watched: boolean, money: number): ServiceOffer {
-  if (service.kind === 'wardrobe') return watched ? { kind: 'change-clothes', available: false, reason: 'watched' } : { kind: 'change-clothes', available: true };
+  if (service.kind === 'wardrobe') {
+    if (watched) return { kind: 'change-clothes', available: false, reason: 'watched', fee: OUTFIT_FEE };
+    if (money < OUTFIT_FEE) return { kind: 'change-clothes', available: false, reason: 'money', fee: OUTFIT_FEE };
+    return { kind: 'change-clothes', available: true, fee: OUTFIT_FEE };
+  }
   if (watched) return { kind: 'respray', available: false, reason: 'watched', fee: RESPRAY_FEE };
   
   if (money < RESPRAY_FEE) return { kind: 'respray', available: false, reason: 'money', fee: RESPRAY_FEE };
@@ -89,10 +95,10 @@ export function useService(
   reports: readonly Report[],
   rngState: number,
 ): ServiceResult {
-  if (!offer.available || (offer.kind === 'respray' && money < offer.fee)) return { protagonist, vehicles, money, rngState };
+  if (!offer.available || money < offer.fee) return { protagonist, vehicles, money, rngState };
   if (offer.kind === 'change-clothes') {
     const outfit = freshOutfit(protagonist.outfit, reports, rngState);
-    return { protagonist: { ...protagonist, outfit: outfit.value }, vehicles, money, rngState: outfit.rngState };
+    return { protagonist: { ...protagonist, outfit: outfit.value }, vehicles, money: money - offer.fee, rngState: outfit.rngState };
   }
   const car = protagonist.mode === 'driving' ? vehicles.find((v) => v.id === protagonist.vehicleId) : undefined;
   if (!car) return { protagonist, vehicles, money, rngState };

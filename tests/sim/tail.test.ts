@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { initSimulation, NEUTRAL_INPUT, openGroundLayout, type Snapshot, type WorldLayout } from '../../src/sim';
-import { disposeSims, hold, last, newSim, pressInteract } from './helpers';
+import { disposeSims, hold, last, newSim, pressInteract, FULL_ISLAND } from './helpers';
 import { follow, NORTH, SECOND, street, TAIL, tailStreet } from './scenarios';
 
 beforeAll(async () => {
@@ -135,14 +135,14 @@ describe('a Tail on Brine Key', () => {
     const runs = [0, 1].map(() => {
       // Find the first seed that offers a Tail, start beside its marker and take it.
       let seed = 1;
-      let offer = newSim({ seed, layout: undefined }).snapshot().jobOffers.find((o) => o.kind === 'tail');
+      let offer = newSim({ seed, layout: undefined, save: FULL_ISLAND }).snapshot().jobOffers.find((o) => o.kind === 'tail');
       while (!offer && seed < 20) {
         seed++;
-        offer = newSim({ seed, layout: undefined }).snapshot().jobOffers.find((o) => o.kind === 'tail');
+        offer = newSim({ seed, layout: undefined, save: FULL_ISLAND }).snapshot().jobOffers.find((o) => o.kind === 'tail');
       }
       expect(offer, 'no seed offered a Tail').toBeDefined();
       // No ambient traffic: this checks the route, not other drivers' jams (see ticket 11's known gap).
-      const sim = newSim({ seed, layout: undefined, spawn: { position: offer!.marker, heading: 0 }, population: { ambient: false } });
+      const sim = newSim({ seed, layout: undefined, save: FULL_ISLAND, spawn: { position: offer!.marker, heading: 0 }, population: { ambient: false } });
       hold(sim, NEUTRAL_INPUT, SECOND);
       pressInteract(sim);
       const before = sim.snapshot();

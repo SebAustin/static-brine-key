@@ -106,6 +106,8 @@ export interface JobState {
   /** Sites fixed by the caller (as in tests), offered again after each Job; null for seeded offers. */
   readonly fixedSites: readonly JobSite[] | null;
   readonly lastResult: JobResult | null;
+  /** The Job types open tonight. */
+  readonly kinds: readonly JobKind[];
   /**
    * Jobs draw from their own random stream, seeded from the Night's seed, so offers never reshuffle
    * traffic, pedestrians or Witnesses (and adding Jobs left every existing seed's world unchanged).
@@ -237,6 +239,7 @@ export function generateOffer(
   id: number,
   avoid: readonly Vec2[],
   rngState: number,
+  kinds: readonly JobKind[] = ['getaway', 'snatch', 'tail'],
 ): { offer: JobOffer | null; rngState: number } {
   const edges = usableEdges(graph);
   if (edges.length === 0) return { offer: null, rngState };
@@ -256,7 +259,8 @@ export function generateOffer(
     const d = pickEdge(edges, w.rngState);
     rng = d.rngState;
     const dropOff = lanePoint(d.edge, d.along);
-    const kind: JobKind = kindRoll.value < 1 / 3 ? 'getaway' : kindRoll.value < 2 / 3 ? 'snatch' : 'tail';
+    if (kinds.length === 0) return { offer: null, rngState: rng };
+    const kind: JobKind = kinds[Math.min(kinds.length - 1, Math.floor(kindRoll.value * kinds.length))]!;
     // A Tail's marker is on the same street, a little behind where the car waits.
     const marker =
       kind === 'tail'
@@ -319,13 +323,14 @@ function stockOffers(
   rngState: number,
   /** Where she is: a new marker never appears on top of her. */
   near: Vec2 | null = null,
+  kinds?: readonly JobKind[],
 ): { offers: JobOffer[]; nextJobId: number; rngState: number } {
   const stocked = [...offers];
   let id = nextJobId;
   let rng = rngState;
   while (stocked.length < MAX_OFFERS) {
     const avoid = [...stocked.flatMap((o) => [o.marker, workPoint(o), o.dropOff]), ...(near ? [near] : [])];
-    const made = generateOffer(graph, layout, id, avoid, rng);
+    const made = generateOffer(graph, layout, id, avoid, rng, kinds);
     rng = made.rngState;
     if (!made.offer) break;
     stocked.push(made.offer);
@@ -339,13 +344,19 @@ function fixedOffers(sites: readonly JobSite[], firstId: number, layout: WorldLa
 }
 
 /** The Jobs on offer at the start of a Night: fixed sites if given, else seeded ones. */
-export function createJobs(graph: RoadGraph, layout: WorldLayout, sites: readonly JobSite[] | undefined, rngState: number): JobState {
-  const base = { active: null, restockAt: 0, lastResult: null };
+export function createJobs(
+  graph: RoadGraph,
+  layout: WorldLayout,
+  sites: readonly JobSite[] | undefined,
+  rngState: number,
+  kinds: readonly JobKind[] = ['getaway', 'snatch', 'tail'],
+): JobState {
+  const base = { active: null, restockAt: 0, lastResult: null, kinds };
   if (sites) {
     const offers = fixedOffers(sites, 0, layout);
     return { ...base, offers, nextJobId: offers.length, fixedSites: sites, rngState };
   }
-  const stocked = stockOffers([], 0, graph, layout, rngState);
+  const stocked = stockOffers([], 0, graph, layout, rngState, null, kinds);
   return { ...base, offers: stocked.offers, nextJobId: stocked.nextJobId, fixedSites: null, rngState: stocked.rngState };
 }
 
@@ -535,7 +546,7 @@ export function updateJobs(jobs: JobState, t: JobTick): JobUpdate {
       return { ...idle, jobs: { ...jobs, offers, nextJobId: jobs.nextJobId + offers.length } };
     }
     if (jobs.offers.length >= MAX_OFFERS) return idle;
-    const stocked = stockOffers(jobs.offers, jobs.nextJobId, t.graph, t.layout, jobs.rngState, t.protagonist.position);
+    const stocked = stockOffers(jobs.offers, jobs.nextJobId, t.graph, t.layout, jobs.rngState, t.protagonist.position, jobs.kinds);
     return { ...idle, jobs: { ...jobs, offers: stocked.offers, nextJobId: stocked.nextJobId, rngState: stocked.rngState } };
   }
 

@@ -13,6 +13,7 @@
         <span data-hud="night"></span>
         <span data-hud="clock"></span>
         <span data-hud="money"></span>
+        <span data-hud="debt"></span>
         <span data-hud="speed"></span>
         <span data-hud="seen" role="status" hidden>
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
@@ -46,6 +47,41 @@
       <p id="job-result" data-hud="job-result" role="status" hidden></p>
       <p id="prompt" data-hud="prompt" aria-live="polite" hidden></p>
       <canvas id="full-map" aria-label="Map of Brine Key" hidden></canvas>
+      <section id="title" class="screen" role="dialog" aria-modal="true" aria-labelledby="title-heading" hidden>
+        <div class="card">
+          <p class="kicker">Brine Key · KBRN 66.6</p>
+          <h1 id="title-heading">Static</h1>
+          <p class="lede">Five Nights to pay off The Debt. The city is listening.</p>
+          <p class="save-line" data-title="save"></p>
+          <div class="actions">
+            <button type="button" data-title="continue">Continue</button>
+            <button type="button" data-title="new">New game</button>
+            <button type="button" class="quiet" data-title="reset">Reset save</button>
+          </div>
+        </div>
+      </section>
+      <section id="summary" class="screen" role="dialog" aria-modal="true" aria-labelledby="summary-heading" hidden>
+        <div class="card">
+          <p class="kicker" data-summary="kicker"></p>
+          <h2 id="summary-heading">Dawn on Brine Key</h2>
+          <dl data-summary="rows"></dl>
+          <p class="save-line" data-summary="debt"></p>
+          <div class="actions">
+            <button type="button" data-summary="repay">Repay</button>
+            <button type="button" class="quiet" data-summary="engine">Tuned engine</button>
+            <button type="button" class="quiet" data-summary="armour">Reinforced frame</button>
+            <button type="button" data-summary="next">Next Night</button>
+          </div>
+        </div>
+      </section>
+      <section id="ending" class="screen" role="dialog" aria-modal="true" aria-labelledby="ending-heading" hidden>
+        <div class="card">
+          <p class="kicker" data-ending="kicker"></p>
+          <h2 id="ending-heading" data-ending="heading"></h2>
+          <p class="lede" data-ending="text"></p>
+          <div class="actions"><button type="button" data-ending="go"></button></div>
+        </div>
+      </section>
       <p id="fatal" role="alert" hidden></p>
     </main>
     <script type="module" src="/src/main.ts"></script>

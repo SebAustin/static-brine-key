@@ -299,6 +299,100 @@ html, body {
   box-shadow: 0 20px 60px rgb(0 0 0 / 55%);
 }
 
+[data-hud='debt'] {
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  color: #ffd6a5;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Title, dawn summary and endings: a card over the dimmed scene. */
+.screen {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--space-edge);
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgb(255 107 154 / 28%), transparent 60%),
+    linear-gradient(180deg, rgb(15 42 58 / 70%), rgb(8 20 28 / 92%));
+  z-index: 10;
+}
+
+.screen .card {
+  width: min(30rem, 100%);
+  display: grid;
+  gap: 0.6rem;
+  padding: clamp(1.4rem, 1rem + 2vw, 2.4rem);
+  border-left: 5px solid var(--colour-accent);
+  border-radius: 6px 22px 22px 6px;
+  background: rgb(15 42 58 / 88%);
+  box-shadow: 0 24px 70px rgb(0 0 0 / 50%);
+}
+
+.screen .kicker {
+  margin: 0;
+  font-size: 0.75rem;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--colour-teal);
+}
+
+.screen h1 {
+  margin: 0;
+  font-size: clamp(3.2rem, 2rem + 6vw, 5.5rem);
+  line-height: 0.9;
+  letter-spacing: -0.02em;
+  color: var(--colour-accent);
+  text-shadow: 0 0 24px rgb(255 107 154 / 45%);
+}
+
+.screen h2 {
+  margin: 0;
+  font-size: clamp(1.6rem, 1.2rem + 2vw, 2.4rem);
+}
+
+.screen .lede { margin: 0; line-height: 1.45; }
+.screen .save-line { margin: 0; color: #ffd6a5; font-variant-numeric: tabular-nums; }
+
+.screen dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.35rem 1.5rem;
+  margin: 0.4rem 0;
+  font-variant-numeric: tabular-nums;
+}
+.screen dt { opacity: 0.8; }
+.screen dd { margin: 0; font-weight: 700; text-align: right; }
+
+.screen .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 0.6rem;
+}
+
+.screen button {
+  font: inherit;
+  font-weight: 700;
+  padding: 0.6rem 1.1rem;
+  border: 2px solid var(--colour-accent);
+  border-radius: 999px;
+  background: var(--colour-accent);
+  color: #0f2a3a;
+  cursor: pointer;
+  transition: transform var(--duration-fast, 150ms) ease, background-color var(--duration-fast, 150ms) ease;
+}
+.screen button.quiet { background: transparent; color: var(--colour-ink); }
+.screen button:hover:not(:disabled) { transform: translateY(-2px); }
+.screen button:active:not(:disabled) { transform: translateY(0); }
+.screen button:focus-visible { outline: 3px solid var(--colour-teal); outline-offset: 3px; }
+.screen button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+@media (prefers-reduced-motion: reduce) {
+  .screen button { transition: none; }
+}
+
 #fatal {
   position: fixed;
   inset: 0;

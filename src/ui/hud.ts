@@ -3,6 +3,7 @@ import { heatMeter, moneyLabel } from './heat-meter';
 import { districtLabel } from './map-projection';
 import { nightClockLabel } from './night-clock';
 import { jobPanel, jobResultLine } from './job-panel';
+import { debtLabel } from './night-panel';
 import { interactionPrompt } from './prompt';
 
 export interface Hud {
@@ -17,6 +18,7 @@ export function createHud(root: HTMLElement): Hud {
   const prompt = root.querySelector<HTMLElement>('[data-hud="prompt"]');
   const seen = root.querySelector<HTMLElement>('[data-hud="seen"]');
   const money = root.querySelector<HTMLElement>('[data-hud="money"]');
+  const debt = root.querySelector<HTMLElement>('[data-hud="debt"]');
   const heat = root.querySelector<HTMLElement>('#heat');
   const heatLabel = root.querySelector<HTMLElement>('[data-hud="heat-label"]');
   const boxed = root.querySelector<HTMLElement>('[data-hud="boxed"]');
@@ -28,7 +30,7 @@ export function createHud(root: HTMLElement): Hud {
   const jobResult = root.querySelector<HTMLElement>('[data-hud="job-result"]');
   if (
     !night || !clock || !speed || !district || !prompt || !seen || !money || !heat || !heatLabel || !boxed ||
-    !job || !jobTitle || !jobObjective || !jobProgress || !jobResult
+    !job || !jobTitle || !jobObjective || !jobProgress || !jobResult || !debt
   ) {
     throw new Error('HUD markup is missing an element');
   }
@@ -44,7 +46,7 @@ export function createHud(root: HTMLElement): Hud {
       const meterValue = panel?.progress ?? panel?.suspicion ?? null;
       const boarding = meterValue === null ? -1 : Math.round(meterValue * 20);
       const result = jobResultLine(snapshot.lastJobResult, snapshot.tick);
-      const text = `${snapshot.night}|${nightClockLabel(snapshot.nightProgress)}|${kmh}|${snapshot.district}|${hint}|${snapshot.witnessed}|${meter.filled}${meter.tone}|${boxing}|${snapshot.money}|${panel?.title}|${panel?.objective}|${boarding}|${result}`;
+      const text = `${snapshot.night}|${nightClockLabel(snapshot.nightProgress)}|${kmh}|${snapshot.district}|${hint}|${snapshot.witnessed}|${meter.filled}${meter.tone}|${boxing}|${snapshot.money}|${snapshot.debt}|${snapshot.nightsLeft}|${panel?.title}|${panel?.objective}|${boarding}|${result}`;
       if (text === lastText) return;
       lastText = text;
       night.textContent = `Night ${snapshot.night}`;
@@ -54,6 +56,7 @@ export function createHud(root: HTMLElement): Hud {
       prompt.hidden = hint === '';
       seen.hidden = !snapshot.witnessed;
       money.textContent = moneyLabel(snapshot.money);
+      debt.textContent = debtLabel(snapshot.debt, snapshot.nightsLeft, snapshot.freeNight);
       heat.dataset.tone = meter.tone;
       heatLabel.textContent = meter.label;
       heat.setAttribute('aria-label', meter.filled > 0 ? `Heat ${meter.filled} of 5, ${meter.label}` : 'No Heat');
