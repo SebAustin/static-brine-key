@@ -7,7 +7,7 @@ const job = (objective: JobView['objective']): JobView => ({
   kind: 'getaway',
   stage: 'collect-crew',
   payout: 650,
-  crewVehicleId: null,
+  vehicleId: null,
   objective,
 });
 

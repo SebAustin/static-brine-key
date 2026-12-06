@@ -106,3 +106,38 @@ export function collectCrew(sim: Simulation): void {
   hold(sim, NEUTRAL_INPUT, 2 * SECOND);
   expect(sim.snapshot().job?.stage).toBe('shake-police');
 }
+
+/** A Snatch on the test street: a red muscle car parked at the east kerb, the drop-off up the street. */
+export const SNATCH = {
+  kind: 'snatch',
+  marker: { x: -7.6, z: 40 },
+  target: { position: { x: KERB, z: 120 }, heading: NORTH, type: 'muscle', colour: 'red' },
+  dropOff: { x: -3, z: 300 },
+  payout: 500,
+} as const;
+
+/** Rosa in her hatchback at the south end of the test street, with the Snatch on offer. */
+export function snatchStreet(options: GetawayOptions = {}): Simulation {
+  const sim = newSim({
+    seed: options.seed ?? 1,
+    save: { ...newSave(), money: options.money ?? 0 },
+    layout: street(options.obstacles),
+    spawn: { position: { x: -3, z: 0 }, heading: NORTH },
+    population: { ambient: false, ...options.population },
+    jobs: [SNATCH],
+  });
+  hold(sim, NEUTRAL_INPUT, SECOND);
+  return sim;
+}
+
+/** Accept the Snatch, park short of the marked car, walk up and take it. */
+export function takeTarget(sim: Simulation): void {
+  driveTo(sim, -3, SNATCH.marker.z);
+  expect(sim.snapshot().interaction).toMatchObject({ kind: 'accept-job', jobKind: 'snatch' });
+  pressInteract(sim);
+  driveTo(sim, -3, SNATCH.target.position.z - 14);
+  pressInteract(sim);
+  goTo(sim, KERB - 2.2, SNATCH.target.position.z, 0.8);
+  const taken = pressInteract(sim);
+  expect(driven(taken)).toMatchObject({ type: 'muscle', colour: 'red' });
+}

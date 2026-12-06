@@ -39,7 +39,8 @@ describe('Job offers', () => {
       expect(list.length).toBeGreaterThanOrEqual(2);
       list.forEach((o) => {
         expect(o.payout).toBeGreaterThan(0);
-        expect(Math.hypot(o.pickup.x - o.dropOff.x, o.pickup.z - o.dropOff.z)).toBeGreaterThan(300);
+        const work = o.kind === 'getaway' ? o.pickup : o.target.position;
+        expect(Math.hypot(work.x - o.dropOff.x, work.z - o.dropOff.z)).toBeGreaterThan(300);
       });
     });
     const firstMarkers = offers.map((list) => `${list[0]!.marker.x.toFixed(1)},${list[0]!.marker.z.toFixed(1)}`);
@@ -97,7 +98,7 @@ describe('a Getaway', () => {
     collectCrew(sim);
     const s = sim.snapshot();
     expect(s.heat.value).toBeGreaterThan(0);
-    expect(s.job?.crewVehicleId).toBe(driven(s).id);
+    expect(s.job?.vehicleId).toBe(driven(s).id);
     expect(s.reports.some((r) => r.witness.kind === 'caller' && r.colour?.value === 'teal' && !r.stale)).toBe(true);
     expect(kinds(sim.drainIncidents())).toContain('crew-collected');
   });

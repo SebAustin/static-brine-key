@@ -8,6 +8,11 @@ const TYPE_NAMES: Record<VehicleType, string> = {
   cruiser: 'police car',
 };
 
+/** A vehicle type as the HUD says it. */
+export function vehicleName(type: VehicleType): string {
+  return TYPE_NAMES[type];
+}
+
 /** The on-screen hint for what interact (E / Y) would do right now. */
 export function interactionPrompt(
   offer: InteractionOffer,
@@ -20,7 +25,7 @@ export function interactionPrompt(
     if (offer.reason === 'money') return `Respray · needs $${offer.fee}`;
     return `E · Respray ($${offer.fee})`;
   }
-  if (offer.kind === 'accept-job') return `E · Take the Getaway ($${offer.payout})`;
+  if (offer.kind === 'accept-job') return `E · Take the ${offer.jobKind === 'getaway' ? 'Getaway' : 'Snatch'} ($${offer.payout})`;
   const vehicle = vehicles.find((v) => v.id === offer.vehicleId);
   if (!vehicle) return '';
   return offer.kind === 'take' ? `E · Take the ${vehicle.colour} ${TYPE_NAMES[vehicle.type]}` : 'E · Get in';

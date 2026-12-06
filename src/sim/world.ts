@@ -4,7 +4,7 @@ import type { PlayerInput } from './input';
 import { interact, interactionOffer, type InteractionOffer } from './interaction';
 import { serviceAt, serviceOffer, useService, watchedByPolice } from './services';
 import { activeReports } from './heat';
-import { acceptJob, ALARM_HEAT, createJobs, offerAt, updateJobs, type JobSite, type JobState } from './jobs';
+import { acceptJob, ALARM_HEAT, createJobs, offerAt, pendingTarget, updateJobs, withJobVehicle, type JobSite, type JobState } from './jobs';
 import { districtAt, type District, type ParkingSpot, type Spawn, type WorldLayout } from './layout';
 import { headingOf } from './math';
 import { createPedestrian, edgeForPavement, stepPedestrian, type Pedestrian } from './pedestrians';
@@ -368,7 +368,7 @@ function maintainPopulation(state: WorldState, scene: PhysicsScene): WorldState 
   // Cars she took and left behind are cleared once she is far away.
   const abandoned = state.vehicles
     // The Getaway crew waits in theirs: it stays while the Job runs.
-    .filter((v) => v.owner === 'civilian' && v.taken && v.driver === null && v.id !== drivenId && v.id !== state.jobs.active?.crewVehicleId)
+    .filter((v) => v.owner === 'civilian' && v.taken && v.driver === null && v.id !== drivenId && v.id !== state.jobs.active?.vehicleId)
     .filter((v) => farFrom(centre, v.position, TRAFFIC_RING.despawn))
     .map((v) => v.id);
 
@@ -465,10 +465,23 @@ export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerI
       ? useService(service, state.protagonist, state.vehicles, state.law.money, activeReports(state.reports, state.tick, state.law.settledAt), state.rngState)
       : null;
   const accepting = pressed && offered?.kind === 'accept-job' ? offered : null;
-  const accepted = accepting
+  const took = accepting
     ? acceptJob(state.jobs, accepting.jobId, { tick: state.tick, layout: scene.layout, protagonist: state.protagonist, vehicles: state.vehicles })
     : { jobs: state.jobs, incidents: [] };
-  const still = { protagonist: state.protagonist, vehicles: state.vehicles, foot: scene.foot, incidents: [], ejectedDriver: null };
+  // A Snatch's marked car is parked at its kerb once the spot is clear of other cars and of her.
+  let nextVehicleId = state.nextVehicleId;
+  let vehiclesNow = state.vehicles;
+  let accepted = took;
+  const waiting = pendingTarget(took.jobs);
+  const near = (p: { x: number; z: number }, q: { x: number; z: number }, r: number) => (p.x - q.x) ** 2 + (p.z - q.z) ** 2 < r * r;
+  if (waiting && !near(state.protagonist.position, waiting.position, 4) && !vehiclesNow.some((v) => near(v.position, waiting.position, 6))) {
+    const { position, heading, type, colour } = waiting;
+    const id = nextVehicleId++;
+    const target = addVehicle(scene, { id, type, colour, owner: 'civilian', driver: null, taken: false }, { position, heading }, state.tick);
+    vehiclesNow = [...vehiclesNow, target];
+    accepted = { ...took, jobs: withJobVehicle(took.jobs, id) };
+  }
+  const still = { protagonist: state.protagonist, vehicles: vehiclesNow, foot: scene.foot, incidents: [], ejectedDriver: null };
   const acted = served
     ? { ...still, protagonist: served.protagonist, vehicles: served.vehicles }
     : accepting
@@ -622,6 +635,7 @@ export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerI
     heat: lawUpdate.law.heat,
     arrested: lawUpdate.incidents.some((i) => i.kind === 'arrest'),
     newWitnesses: witnessedCrimes.reduce((n, c) => n + c.witnessCount, 0),
+    takings: witnessedCrimes.flatMap((c) => (c.kind === 'vehicle-taken' ? [{ vehicleId: c.vehicleId, witnesses: c.witnessCount }] : [])),
   });
   let law: LawState = { ...lawUpdate.law, money: lawUpdate.law.money + jobTick.earned };
   if (jobTick.alarm) {
@@ -649,6 +663,7 @@ export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerI
     rngState: rng,
     protagonist: nextProtagonist,
     vehicles,
+    nextVehicleId,
     traffic,
     pedestrians: walkers,
     nextPedestrianId,
@@ -662,8 +677,8 @@ export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerI
     lastWitnessedTick,
     recentRams: [...state.recentRams.filter((r) => state.tick - r.tick < RAM_COOLDOWN_TICKS), ...rams],
   };
-  // Units that made an arrest leave the scene.
-  const dismissed = new Set(lawUpdate.law.dismissed);
+  // Units that made an arrest leave the scene, and a failed Snatch's untaken marked car is cleared.
+  const dismissed = new Set([...lawUpdate.law.dismissed, ...(jobTick.removeVehicle === undefined ? [] : [jobTick.removeVehicle])]);
   dismissed.forEach((id) => {
     const body = scene.vehicles.get(id);
     if (body) removeVehicleBody(scene.world, body);

@@ -56,7 +56,7 @@ export interface ArrestIncident extends IncidentFacts {
 /** Facts every Job Incident carries: which Job, and what she was driving (null on foot). */
 interface JobFacts extends IncidentFacts {
   readonly jobId: number;
-  readonly jobKind: 'getaway';
+  readonly jobKind: 'getaway' | 'snatch';
   readonly vehicleType: VehicleType | null;
   readonly colour: VehicleColour | null;
 }
