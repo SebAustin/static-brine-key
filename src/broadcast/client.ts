@@ -1,6 +1,6 @@
 import type { Incident } from '../sim';
 import { handleBroadcast } from './handler.js';
-import type { BroadcastResponse } from './lines.js';
+import { SHAPES, type BroadcastResponse } from './lines.js';
 import { MAX_INCIDENTS, MAX_MONEY, type BroadcastRequest, type WireIncident } from './request.js';
 
 /** The client side of Broadcasts: shape the Night's Incidents for the endpoint, and never fail. */
@@ -51,7 +51,8 @@ export function sanitise(request: BroadcastRequest): BroadcastRequest {
 }
 
 /** The pre-written Broadcast for a request, built in the browser: used whenever the endpoint can't answer. */
-async function local(request: BroadcastRequest, reason: 'disabled' | 'offline'): Promise<BroadcastResponse> {
+export async function localBroadcast(raw: BroadcastRequest, reason: 'disabled' | 'offline'): Promise<BroadcastResponse> {
+  const request = sanitise(raw);
   const result = await handleBroadcast(request, { generate: null, timeoutMs: 0 });
   if ('lines' in result.body) return { ...result.body, reason };
   // Still refused (an enum the endpoint doesn't know): air the quiet-Night lines rather than nothing.
@@ -65,7 +66,7 @@ async function local(request: BroadcastRequest, reason: 'disabled' | 'offline'):
  */
 export async function requestBroadcast(raw: BroadcastRequest, options: ClientOptions = {}): Promise<BroadcastResponse> {
   const request = sanitise(raw);
-  if (options.disabled) return local(request, 'disabled');
+  if (options.disabled) return localBroadcast(request, 'disabled');
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 10_000);
   try {
@@ -75,15 +76,18 @@ export async function requestBroadcast(raw: BroadcastRequest, options: ClientOpt
       body: JSON.stringify(request),
       signal: controller.signal,
     });
-    if (!response.ok) return local(request, 'offline');
+    if (!response.ok) return localBroadcast(request, 'offline');
     const body = (await response.json()) as Partial<BroadcastResponse>;
+    // The reply must have the shape of the kind asked for: its speakers, and its number of lines.
+    const shape = SHAPES[request.kind];
     const valid =
       Array.isArray(body.lines) &&
-      body.lines.length > 0 &&
-      body.lines.every((l) => typeof l?.text === 'string' && (l.speaker === 'anchor' || l.speaker === 'reporter'));
-    return valid ? { lines: body.lines!, live: body.live === true, ...(body.reason ? { reason: body.reason } : {}) } : local(request, 'offline');
+      body.lines.length >= shape.min &&
+      body.lines.length <= shape.max &&
+      body.lines.every((l) => typeof l?.text === 'string' && (shape.speakers as readonly unknown[]).includes(l.speaker));
+    return valid ? { lines: body.lines!, live: body.live === true, ...(body.reason ? { reason: body.reason } : {}) } : localBroadcast(request, 'offline');
   } catch {
-    return local(request, 'offline');
+    return localBroadcast(request, 'offline');
   } finally {
     clearTimeout(timer);
   }

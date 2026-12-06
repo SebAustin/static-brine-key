@@ -6,8 +6,12 @@
  * The enum lists are copied from the simulation rather than imported, so the server function does
  * not pull in the physics engine; a test keeps them in step.
  */
-export const BROADCAST_KINDS = ['dawn-news'] as const;
+export const BROADCAST_KINDS = ['dawn-news', 'undertow'] as const;
 export type BroadcastKind = (typeof BROADCAST_KINDS)[number];
+
+/** What sets off an Undertow segment during the Night (a Dawn News has none). */
+export const UNDERTOW_TRIGGERS = ['job-completed', 'job-failed', 'arrest', 'chase-escaped'] as const;
+export type UndertowTrigger = (typeof UNDERTOW_TRIGGERS)[number];
 
 export const WIRE_DISTRICTS = ['marina', 'motel-strip', 'causeway', 'backroads'] as const;
 export const WIRE_VEHICLE_TYPES = ['hatchback', 'muscle', 'van', 'scooter', 'cruiser'] as const;
@@ -33,6 +37,8 @@ export interface WireIncident {
 
 export interface BroadcastRequest {
   readonly kind: BroadcastKind;
+  /** Set for an Undertow segment, null for the Dawn News. */
+  readonly trigger?: UndertowTrigger | null;
   readonly night: number;
   /** How the story stands at this dawn: paid off, failed, or still owing `debt`. */
   readonly ending: 'repaid' | 'failed' | null;
@@ -56,6 +62,10 @@ export function parseBroadcastRequest(raw: unknown): { ok: true; request: Broadc
   if (typeof raw !== 'object' || raw === null) return { ok: false, error: 'body must be a JSON object' };
   const body = raw as Record<string, unknown>;
   if (!oneOf(BROADCAST_KINDS, body.kind)) return { ok: false, error: 'unknown Broadcast kind' };
+  const trigger = orNull(UNDERTOW_TRIGGERS, body.trigger);
+  if (trigger === undefined || (body.kind === 'undertow') !== (trigger !== null)) {
+    return { ok: false, error: 'an Undertow segment needs a known trigger, and only it has one' };
+  }
   const night = wholeNumber(body.night, 1, 999);
   const debt = wholeNumber(body.debt, 0, MAX_MONEY);
   const moneyEarned = wholeNumber(body.moneyEarned, -MAX_MONEY, MAX_MONEY);
@@ -82,5 +92,5 @@ export function parseBroadcastRequest(raw: unknown): { ok: true; request: Broadc
     if (Object.values(parsed).some((v) => v === undefined)) return { ok: false, error: 'an incident has an unknown or out-of-range field' };
     incidents.push(parsed as WireIncident);
   }
-  return { ok: true, request: { kind: body.kind, night, ending, debt, moneyEarned, incidents } };
+  return { ok: true, request: { kind: body.kind, trigger, night, ending, debt, moneyEarned, incidents } };
 }

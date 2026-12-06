@@ -67,3 +67,56 @@ export function fallbackDawnNews(f: BroadcastFacts): BroadcastLine[] {
     { speaker: 'anchor', text: closing(f) },
   ];
 }
+
+/** Dex signs off and hands back to the music. */
+const SIGN_OFFS = [
+  'This is Dex Marlow on The Undertow. Back to the music.',
+  'KBRN 66.6, The Undertow. Keep it locked, and keep your head down.',
+  'That is all from me for now. Here is something to drive to.',
+] as const;
+
+const FAILED_BECAUSE: Readonly<Record<string, string>> = {
+  arrested: 'Ended in cuffs. Ouch.',
+  wrecked: 'Wrecked the ride before the finish. Somebody\'s insurance is crying.',
+  spotted: 'The mark spotted the tail. Rookie move, and I do not say that lightly.',
+  lost: 'Lost the mark in traffic. It happens to the best of us. Mostly to the rest of us.',
+  dawn: 'Ran out of night. The sun waits for no one.',
+};
+
+/**
+ * Pre-written Undertow segments: Dex Marlow breaking in after something she just did. Chosen by the
+ * trigger and filled from the Incident behind it, deterministically, like the Dawn News fallback.
+ */
+export function fallbackUndertow(f: BroadcastFacts): BroadcastLine[] {
+  const place = f.latest?.where ?? null;
+  /** "in the Marina", or "on the island" when the place isn't known. */
+  const inPlace = place ? `in ${place}` : 'on the island';
+  // On foot (an Incident with no vehicle), or no Incident at all.
+  const car = f.latest?.vehicle ? `a ${f.latest.vehicle}` : f.latest ? 'someone on foot' : 'a car I could not make out';
+  const salt = f.night * 3 + f.counts['job-completed'] + f.counts['job-failed'] * 2 + f.counts.arrest * 5 + f.counts['vehicle-taken'];
+  const said = (text: string): BroadcastLine => ({ speaker: 'dex', text });
+  const story = (() => {
+    switch (f.trigger) {
+      case 'job-completed':
+        return pick([
+          `Word from ${place ?? 'the island'}: somebody just pulled off a clean one${f.latest?.vehicle ? ` in a ${f.latest.vehicle}` : ''}. I know that touch. I used to share a microphone with that touch.`,
+          `A job just went down ${inPlace}, smooth as a slow jam. Whoever you are out there, the airwaves salute you.`,
+        ], salt);
+      case 'job-failed':
+        return `That ${f.latest?.jobKind ?? 'job'} ${inPlace}? Went sideways. ${FAILED_BECAUSE[f.latest?.reason ?? ''] ?? 'Better luck tomorrow.'}`;
+      case 'arrest':
+        return pick([
+          `Blue lights ${inPlace}. Somebody is paying a fine tonight. I will play you something sad.`,
+          `The police boxed in ${car} ${inPlace}. Fined and sent on their way. Embarrassing, frankly.`,
+        ], salt);
+      case 'chase-escaped':
+        return pick([
+          `The police just lost ${car} somewhere ${inPlace}. Sirens are off. Somebody out there drives like they have done this before.`,
+          `Scanner says the chase ${inPlace} is over, and nobody got caught. ${car[0]!.toUpperCase()}${car.slice(1)}, vanished. I love this island.`,
+        ], salt);
+      default:
+        return 'Quiet out there tonight. Too quiet. I do not trust it.';
+    }
+  })();
+  return [said(story), said(pick(SIGN_OFFS, salt))];
+}

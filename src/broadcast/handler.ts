@@ -1,5 +1,6 @@
-import { fallbackDawnNews } from './fallback.js';
+import { fallbackDawnNews, fallbackUndertow } from './fallback.js';
 import { checkLines, factsFor, MAX_LINES, MIN_LINES, type BroadcastFacts, type BroadcastResponse, type FallbackReason } from './lines.js';
+import type { BroadcastKind } from './request.js';
 import { parseBroadcastRequest } from './request.js';
 
 /**
@@ -17,7 +18,21 @@ export const SYSTEM_PROMPT = [
   'If the facts show the debt was repaid, close with a short, quietly triumphant line about a settled debt; if it failed, close with a short, sombre line about the station going silent.',
 ].join('\n');
 
+/** Dex Marlow's voice for in-Night segments on The Undertow. Same rules on content as the news. */
+export const UNDERTOW_PROMPT = [
+  'You are Dex Marlow, host of The Undertow, KBRN 66.6, a pirate radio station on Brine Key, a fictional subtropical island with four districts: the Marina, the Motel Strip, the Causeway and the Backroads.',
+  'You break into the music for a moment to react to something that just happened tonight. You are sly, smooth and a little smug: a late-night DJ who used to share the show with someone and still keeps score. PG-13. No profanity, no slurs, no cruelty.',
+  'React only to the trigger and the facts you are given. Do not invent events, people, numbers, places or names. Never name the driver; you only suspect who it is.',
+  'Never mention real people, real brands, real companies, real cities or countries, or anything outside Brine Key. Never mention guns, shooting or weapons: nobody on Brine Key carries one.',
+  'Reply with JSON only, shaped {"lines":[{"speaker":"dex","text":string}]}, 1 to 3 lines, each under 200 characters, ending by handing back to the music.',
+].join('\n');
+
+const PROMPTS: Readonly<Record<BroadcastKind, string>> = { 'dawn-news': SYSTEM_PROMPT, undertow: UNDERTOW_PROMPT };
+
 export function userPrompt(facts: BroadcastFacts): string {
+  if (facts.kind === 'undertow') {
+    return `Just now: ${facts.trigger}. Facts about tonight so far (Night ${facts.night}), as JSON:\n${JSON.stringify(facts)}`;
+  }
   return `Facts about last night (Night ${facts.night}), as JSON:\n${JSON.stringify(facts)}`;
 }
 
@@ -39,7 +54,7 @@ export interface HandlerResult {
 
 const fallback = (facts: BroadcastFacts, reason: FallbackReason): HandlerResult => ({
   status: 200,
-  body: { lines: fallbackDawnNews(facts), live: false, reason },
+  body: { lines: facts.kind === 'undertow' ? fallbackUndertow(facts) : fallbackDawnNews(facts), live: false, reason },
 });
 
 /** Strip a ```json fence if the model added one, then parse. */
@@ -63,7 +78,7 @@ export async function handleBroadcast(raw: unknown, options: HandlerOptions): Pr
     }, options.timeoutMs);
   });
   try {
-    const text = await Promise.race([options.generate({ system: SYSTEM_PROMPT, prompt: userPrompt(facts), signal: controller.signal }), timeout]);
+    const text = await Promise.race([options.generate({ system: PROMPTS[facts.kind], prompt: userPrompt(facts), signal: controller.signal }), timeout]);
     if (text === 'timeout') return fallback(facts, 'timeout');
     let json: unknown;
     try {

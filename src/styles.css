@@ -14,6 +14,16 @@
 /* Author display rules must never override the hidden attribute. */
 [hidden] { display: none !important; }
 
+/* Read by screen readers, not shown. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 html, body {
   margin: 0;
   height: 100%;
@@ -289,6 +299,70 @@ html, body {
   #job-result { animation: none; }
 }
 
+/* The Undertow: Dex Marlow's subtitles and the track now playing, bottom right. */
+#undertow {
+  position: fixed;
+  inset: auto var(--space-edge) var(--space-edge) auto;
+  width: min(26rem, 38vw);
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.65rem 0.9rem 0.75rem;
+  border-radius: 14px 14px 4px 14px;
+  border-top: 3px solid var(--colour-teal);
+  background: rgb(15 42 58 / 84%);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 40%);
+  pointer-events: none;
+  animation: undertow-in var(--duration-normal, 300ms) cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+#undertow p { margin: 0; }
+
+#undertow .station {
+  font-size: 0.68rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--colour-teal);
+}
+
+#undertow .badge {
+  margin-left: 0.35rem;
+  padding: 0.05rem 0.4rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.6rem;
+  white-space: nowrap;
+}
+#undertow .badge[data-live='true'] { color: #ff4d6d; }
+#undertow .badge[data-live='false'] { color: #ffd6a5; }
+
+#undertow .line {
+  font-size: clamp(1rem, 0.92rem + 0.35vw, 1.15rem);
+  line-height: 1.4;
+  text-shadow: 0 1px 3px var(--colour-shadow);
+}
+
+#undertow .line b {
+  display: block;
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--colour-accent);
+}
+
+#undertow .playing {
+  font-size: 0.85rem;
+  font-style: italic;
+  opacity: 0.85;
+}
+
+@keyframes undertow-in {
+  from { opacity: 0; transform: translateY(10px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #undertow { animation: none; }
+}
+
 #full-map {
   position: fixed;
   inset: 4vh 4vw;
@@ -394,6 +468,28 @@ html, body {
 }
 
 /* Dawn News: subtitled lines, revealed one at a time like a broadcast. */
+.screen .toggles {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.screen button.toggle {
+  padding: 0.35rem 0.85rem;
+  font-size: 0.85rem;
+  background: transparent;
+  color: var(--colour-ink);
+  border: 2px solid rgb(255 244 236 / 35%);
+}
+
+.screen button.toggle[aria-pressed='true'] {
+  border-color: var(--colour-teal);
+  color: var(--colour-teal);
+}
+
+.screen button.toggle::before { content: '○ '; }
+.screen button.toggle[aria-pressed='true']::before { content: '● '; }
+
 .screen .lines {
   display: grid;
   gap: 0.7rem;

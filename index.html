@@ -46,6 +46,13 @@
       </section>
       <p id="job-result" data-hud="job-result" role="status" hidden></p>
       <p id="prompt" data-hud="prompt" aria-live="polite" hidden></p>
+      <aside id="undertow" aria-label="The Undertow" hidden>
+        <p class="station">The Undertow · KBRN 66.6 <span class="badge" data-undertow="live"></span></p>
+        <p class="line" data-undertow="line" hidden><b>Dex Marlow</b> <span data-undertow="text"></span></p>
+        <p class="playing" data-undertow="playing" hidden></p>
+      </aside>
+      <!-- Always in the page, so screen readers announce each line as it is written. -->
+      <p class="sr-only" data-undertow="announce" aria-live="polite"></p>
       <canvas id="full-map" aria-label="Map of Brine Key" hidden></canvas>
       <section id="title" class="screen" role="dialog" aria-modal="true" aria-labelledby="title-heading" hidden>
         <div class="card">
@@ -57,6 +64,10 @@
             <button type="button" data-title="continue">Continue</button>
             <button type="button" data-title="new">New game</button>
             <button type="button" class="quiet" data-title="reset">Reset save</button>
+          </div>
+          <div class="toggles" role="group" aria-label="The Undertow">
+            <button type="button" class="toggle" data-title="broadcasts" aria-pressed="true">Broadcasts</button>
+            <button type="button" class="toggle" data-title="music" aria-pressed="true">Music</button>
           </div>
         </div>
       </section>

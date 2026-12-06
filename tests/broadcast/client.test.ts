@@ -19,7 +19,11 @@ describe('the Broadcast client', () => {
   });
 
   it('airs live lines when the endpoint answers', async () => {
-    const lines = [{ speaker: 'anchor', text: 'Good morning, Brine Key.' }];
+    const lines = [
+      { speaker: 'anchor', text: 'Good morning, Brine Key.' },
+      { speaker: 'reporter', text: 'A white van left the Marina in a hurry.' },
+      { speaker: 'anchor', text: 'That is the Dawn News.' },
+    ];
     const fake = (async () => new Response(JSON.stringify({ lines, live: true }))) as typeof fetch;
     expect(await requestBroadcast(request, { fetch: fake })).toEqual({ lines, live: true });
   });
@@ -61,4 +65,15 @@ describe('the Broadcast client', () => {
     expect(news.lines.length).toBeGreaterThan(0);
     expect(news).toMatchObject({ live: false, reason: 'disabled' });
   });
+
+  it('takes a live Undertow segment in Dex’s voice, and rejects one in the wrong shape', async () => {
+    const segment: BroadcastRequest = { ...request, kind: 'undertow', trigger: 'job-completed' };
+    const dex = [{ speaker: 'dex', text: 'A clean one in the Marina tonight. Back to the music.' }];
+    const answering = (lines: unknown) => (async () => new Response(JSON.stringify({ lines, live: true }))) as typeof fetch;
+    expect(await requestBroadcast(segment, { fetch: answering(dex) })).toEqual({ lines: dex, live: true });
+    // An anchor on The Undertow, or Dex on the Dawn News, is not what was asked for.
+    expect(await requestBroadcast(segment, { fetch: answering([{ speaker: 'anchor', text: 'Good morning.' }]) })).toMatchObject({ live: false });
+    expect(await requestBroadcast(request, { fetch: answering([...dex, ...dex, ...dex]) })).toMatchObject({ live: false });
+  });
 });
+

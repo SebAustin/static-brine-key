@@ -16,7 +16,10 @@ import { parseBroadcastRequest } from '../src/broadcast/request.js';
 const MODEL = 'anthropic/claude-haiku-5.5';
 const TIMEOUT_MS = 8000;
 const MAX_BODY_BYTES = 64 * 1024;
-/** Best-effort, per-instance abuse limits: a player needs one Dawn News per Night. */
+/**
+ * Best-effort, per-instance abuse limits. A player needs at most seven calls a Night (six Undertow
+ * segments, 90 s apart, and the Dawn News), so two a minute at most.
+ */
 const PER_IP_PER_MINUTE = 6;
 const PER_INSTANCE_PER_MINUTE = 120;
 const MAX_TRACKED_IPS = 5000;

@@ -1,7 +1,7 @@
-import type { BroadcastRequest, WireIncident } from './request.js';
+import type { BroadcastKind, BroadcastRequest, UndertowTrigger, WireIncident } from './request.js';
 
-/** Who reads a line: the Dawn News anchor, or the reporter out on Brine Key. */
-export const SPEAKERS = ['anchor', 'reporter'] as const;
+/** Who reads a line: the Dawn News anchor or reporter, or Dex Marlow on The Undertow. */
+export const SPEAKERS = ['anchor', 'reporter', 'dex'] as const;
 export type Speaker = (typeof SPEAKERS)[number];
 
 export interface BroadcastLine {
@@ -23,11 +23,22 @@ export const MIN_LINES = 3;
 export const MAX_LINES = 7;
 export const MAX_LINE_LENGTH = 220;
 
+/** How many lines each kind of Broadcast has, and who may read them. */
+export const SHAPES: Readonly<Record<BroadcastKind, { readonly min: number; readonly max: number; readonly speakers: readonly Speaker[] }>> = {
+  'dawn-news': { min: MIN_LINES, max: MAX_LINES, speakers: ['anchor', 'reporter'] },
+  undertow: { min: 1, max: 3, speakers: ['dex'] },
+};
+
 /**
  * The facts a Broadcast may use, worked out from the request on the server. The model sees only
  * these (never the raw log), and the content check holds its lines to them.
  */
 export interface BroadcastFacts {
+  readonly kind: BroadcastKind;
+  /** What set off an Undertow segment (null for the Dawn News). */
+  readonly trigger: UndertowTrigger | null;
+  /** The Incident behind the trigger, the latest of its kind (for an escape, the latest crime). */
+  readonly latest: TriggerDetail | null;
   readonly night: number;
   readonly ending: 'repaid' | 'failed' | null;
   readonly debt: number;
@@ -42,6 +53,13 @@ export interface BroadcastFacts {
   readonly jobsFailed: readonly string[];
   /** The first Incident of each kind, with its own place and look (so a line about an arrest names the arrest's car). */
   readonly first: Readonly<Partial<Record<WireIncident['kind'], IncidentDetail>>>;
+}
+
+export interface TriggerDetail extends IncidentDetail {
+  readonly jobKind: string | null;
+  readonly reason: string | null;
+  readonly witnesses: number;
+  readonly amount: number;
 }
 
 export interface IncidentDetail {
@@ -69,12 +87,32 @@ function mostCommon<T>(values: readonly T[]): T | null {
   return best;
 }
 
+const detail = (i: WireIncident): IncidentDetail => ({
+  where: i.district ? DISTRICT_NAMES[i.district]! : null,
+  vehicle: i.colour && i.vehicleType ? `${i.colour} ${VEHICLE_NAMES[i.vehicleType]}` : null,
+  outfit: i.outfit ? OUTFIT_NAMES[i.outfit]! : null,
+});
+
+/** The Incident an Undertow trigger is about: the latest of its kind (an escape is from the latest crime). */
+function triggerIncident(request: BroadcastRequest): WireIncident | undefined {
+  const kinds: readonly WireIncident['kind'][] =
+    request.trigger === 'chase-escaped' ? ['vehicle-taken', 'ram', 'crew-collected'] : request.trigger ? [request.trigger] : [];
+  return [...request.incidents].reverse().find((i) => kinds.includes(i.kind));
+}
+
 export function factsFor(request: BroadcastRequest): BroadcastFacts {
   const counts = { 'vehicle-taken': 0, ram: 0, arrest: 0, 'job-started': 0, 'crew-collected': 0, 'job-completed': 0, 'job-failed': 0 };
   request.incidents.forEach((i) => counts[i.kind]++);
   const crimes = request.incidents.filter((i) => i.kind === 'vehicle-taken' || i.kind === 'ram');
   const looks = crimes.flatMap((i) => (i.colour && i.vehicleType ? [`${i.colour} ${VEHICLE_NAMES[i.vehicleType]}`] : []));
+  const trigger = request.trigger ?? null;
+  const latest = triggerIncident(request);
   return {
+    kind: request.kind,
+    trigger,
+    latest: latest
+      ? { ...detail(latest), jobKind: latest.jobKind, reason: latest.reason, witnesses: latest.witnesses, amount: latest.amount }
+      : null,
     night: request.night,
     ending: request.ending,
     debt: request.debt,
@@ -88,12 +126,7 @@ export function factsFor(request: BroadcastRequest): BroadcastFacts {
     jobsFailed: request.incidents.filter((i) => i.kind === 'job-failed' && i.jobKind).map((i) => `${i.jobKind} (${i.reason ?? 'failed'})`),
     first: Object.fromEntries(
       [...new Set(request.incidents.map((i) => i.kind))].map((kind) => {
-        const i = request.incidents.find((x) => x.kind === kind)!;
-        return [kind, {
-          where: i.district ? DISTRICT_NAMES[i.district]! : null,
-          vehicle: i.colour && i.vehicleType ? `${i.colour} ${VEHICLE_NAMES[i.vehicleType]}` : null,
-          outfit: i.outfit ? OUTFIT_NAMES[i.outfit]! : null,
-        }];
+        return [kind, detail(request.incidents.find((x) => x.kind === kind)!)];
       }),
     ),
   };
@@ -122,7 +155,8 @@ const NUMBER_WORDS: Readonly<Record<string, number>> = {
 
 /** Every number a line may mention: those in the facts (so the model cannot invent a figure). */
 function allowedNumbers(facts: BroadcastFacts): Set<string> {
-  const numbers = [facts.night, facts.debt, facts.moneyEarned, Math.abs(facts.moneyEarned), facts.witnesses, ...Object.values(facts.counts), 5, 6];
+  const fromLatest = facts.latest ? [facts.latest.witnesses, facts.latest.amount] : [];
+  const numbers = [facts.night, facts.debt, facts.moneyEarned, Math.abs(facts.moneyEarned), facts.witnesses, ...Object.values(facts.counts), ...fromLatest, 5, 6, 66.6];
   return new Set(numbers.flatMap((n) => [String(n), n.toLocaleString('en-US')]));
 }
 
@@ -134,13 +168,14 @@ function allowedNumbers(facts: BroadcastFacts): Set<string> {
 export function checkLines(raw: unknown, facts: BroadcastFacts): { ok: true; lines: BroadcastLine[] } | { ok: false; problem: string } {
   if (typeof raw !== 'object' || raw === null || !Array.isArray((raw as { lines?: unknown }).lines)) return { ok: false, problem: 'not an object with a lines array' };
   const lines = (raw as { lines: unknown[] }).lines;
-  if (lines.length < MIN_LINES || lines.length > MAX_LINES) return { ok: false, problem: `needs ${MIN_LINES}-${MAX_LINES} lines` };
+  const shape = SHAPES[facts.kind];
+  if (lines.length < shape.min || lines.length > shape.max) return { ok: false, problem: `needs ${shape.min}-${shape.max} lines` };
   const numbers = allowedNumbers(facts);
   const checked: BroadcastLine[] = [];
   for (const line of lines) {
     if (typeof line !== 'object' || line === null) return { ok: false, problem: 'a line is not an object' };
     const { speaker, text } = line as { speaker?: unknown; text?: unknown };
-    if (!(SPEAKERS as readonly unknown[]).includes(speaker)) return { ok: false, problem: 'unknown speaker' };
+    if (!(shape.speakers as readonly unknown[]).includes(speaker)) return { ok: false, problem: 'unknown speaker' };
     if (typeof text !== 'string') return { ok: false, problem: 'a line has no text' };
     const trimmed = text.trim();
     if (trimmed.length < 8 || trimmed.length > MAX_LINE_LENGTH) return { ok: false, problem: 'a line is too short or too long' };
@@ -148,7 +183,7 @@ export function checkLines(raw: unknown, facts: BroadcastFacts): { ok: true; lin
     const banned = BANNED.map((pattern) => lower.match(pattern)).find((match) => match !== null);
     if (banned) return { ok: false, problem: `a line uses a banned word ("${banned[0]}")` };
     if (/https?:|www\.|@|\.com\b|#/.test(lower)) return { ok: false, problem: 'a line has a link or handle' };
-    const invented = (trimmed.match(/\d[\d,]*/g) ?? []).map((n) => n.replace(/,$/, '')).find((n) => !numbers.has(n));
+    const invented = (trimmed.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => n.replace(/,$/, '')).find((n) => !numbers.has(n));
     if (invented) return { ok: false, problem: `a line mentions a number not in the facts (${invented})` };
     // "One" also means "someone", so it is let through; every other number word must be a fact.
     const word = (lower.match(/[a-z]+/g) ?? []).find((w) => w !== 'one' && w in NUMBER_WORDS && !numbers.has(String(NUMBER_WORDS[w])));

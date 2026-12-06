@@ -1,9 +1,11 @@
 import './styles.css';
 import { advanceClock } from './app/fixed-step';
 import { clearSave, loadSave, storeSave } from './app/save-store';
+import { loadSettings, storeSettings, withUrlOverrides, type Settings } from './app/settings';
+import { tuneIn } from './app/station';
 import { requestBroadcast, toWire } from './broadcast/client';
 import type { BroadcastLine, BroadcastResponse } from './broadcast/lines';
-import type { WireIncident } from './broadcast/request';
+import type { UndertowTrigger, WireIncident } from './broadcast/request';
 import { combineInputs, readConnectedGamepads } from './input/gamepad';
 import { createKeyboardInput } from './input/keyboard';
 import { createWorldView } from './render/scene';
@@ -33,7 +35,12 @@ import { debtLabel, repayable, summaryRows, upgradeOffer } from './ui/night-pane
 declare global {
   interface Window {
     /** Hook for browser smoke tests and debugging: read the world, or jump to dawn. */
-    __static?: { readonly snapshot: () => Snapshot; readonly dawn: () => void };
+    __static?: {
+      readonly snapshot: () => Snapshot;
+      readonly dawn: () => void;
+      /** Cue an Undertow segment as if a milestone had just happened. */
+      readonly cue: (trigger: UndertowTrigger) => void;
+    };
   }
 }
 
@@ -62,6 +69,9 @@ function readSpawn(): Spawn | undefined {
   const [x, z, degrees] = parts as [number, number, number];
   return { position: { x, z }, heading: (degrees * Math.PI) / 180 };
 }
+
+/** Broadcasts and music, as chosen on the title screen (and overridable from the URL). */
+let settings: Settings = withUrlOverrides(loadSettings(localStorage), window.location.search);
 
 /** `?ai=off`: never call the Broadcast endpoint (pre-written lines only), for tests and offline play. */
 const aiDisabled = new URLSearchParams(window.location.search).get('ai') === 'off';
@@ -263,6 +273,13 @@ async function playNight({ save, seed, spawn, persist }: NightOptions): Promise<
   const layout = nightLayout(brineKey(), unlocksFor(save.night));
   const sim = createSimulation({ seed, save, layout, ...(spawn ? { spawn } : {}) });
   const view = createWorldView(canvas, layout);
+  // The Undertow: music, and Dex Marlow breaking in at milestones (subtitled).
+  const station = tuneIn({
+    night: save.night,
+    settings,
+    aiDisabled,
+    context: () => ({ debt: save.debt, moneyEarned: sim.snapshot().stats.moneyEarned }),
+  });
   const hud = createHud(document.body);
   const maps = createIslandMaps(layout, minimap, fullMap);
   window.addEventListener('keydown', (event) => {
@@ -278,7 +295,11 @@ async function playNight({ save, seed, spawn, persist }: NightOptions): Promise<
   fit();
 
   let dawnForced = false;
-  window.__static = Object.freeze({ snapshot: () => sim.snapshot(), dawn: () => void (dawnForced = true) });
+  window.__static = Object.freeze({
+    snapshot: () => sim.snapshot(),
+    dawn: () => void (dawnForced = true),
+    cue: (trigger: UndertowTrigger) => station.cue(sim.snapshot().tick, trigger),
+  });
 
   let previous = sim.snapshot();
   let accumulator = 0;
@@ -287,8 +308,11 @@ async function playNight({ save, seed, spawn, persist }: NightOptions): Promise<
 
   const endTheNight = (): void => {
     running = false;
+    station.dawn();
     const before = sim.snapshot().stats;
-    const { save: next, incidents } = sim.endNight();
+    const { save: next, incidents: undrained } = sim.endNight();
+    // The whole Night: what the station drained frame by frame, then the final ticks.
+    const incidents = [...station.log, ...undrained];
     // A Job still running at dawn fails as the Night ends: count it.
     const summary = { ...before, jobsFailed: before.jobsFailed + incidents.filter((i) => i.kind === 'job-failed' && i.reason === 'dawn').length };
     if (persist) storeSave(localStorage, next);
@@ -320,10 +344,13 @@ async function playNight({ save, seed, spawn, persist }: NightOptions): Promise<
     }
 
     const current = sim.snapshot();
+    // On the dawn frame the Night's last Incidents are the Dawn News's, not Dex's.
+    const dawning = current.dawn || dawnForced;
+    if (step.ticks > 0 && !dawning) station.observe(current.tick, current.heat, sim.drainIncidents());
     view.render(previous, current, step.alpha, frameSeconds);
     hud.update(current);
     maps.update(current);
-    if (current.dawn || dawnForced) endTheNight();
+    if (dawning) endTheNight();
   };
 
   const frame = (now: number): void => {
@@ -337,6 +364,22 @@ async function playNight({ save, seed, spawn, persist }: NightOptions): Promise<
     }
   };
   requestAnimationFrame(frame);
+}
+
+/** The title screen's Broadcasts and Music switches: stored for next time. */
+function showToggles(): void {
+  // The switches show and change the stored choice; a `?music=off` style override still applies on top.
+  for (const key of ['broadcasts', 'music'] as const) {
+    const button = element<HTMLButtonElement>(`[data-title="${key}"]`);
+    button.setAttribute('aria-pressed', String(loadSettings(localStorage)[key]));
+    button.onclick = () => {
+      const stored = loadSettings(localStorage);
+      const next = { ...stored, [key]: !stored[key] };
+      storeSettings(localStorage, next);
+      settings = withUrlOverrides(next, window.location.search);
+      button.setAttribute('aria-pressed', String(next[key]));
+    };
+  }
 }
 
 /** The title screen: Continue the stored save, start a New game, or Reset the save. */
@@ -357,6 +400,7 @@ function showTitle(stored: Save | null, start: (save: Save) => void): void {
         : `Night ${stored.night} · ${moneyLabel(stored.money)} in hand · ${debtLabel(stored.debt, nightsLeft(stored), false)}`;
   resume.hidden = !playable;
   reset.hidden = stored === null;
+  showToggles();
   let confirming = false;
   reset.textContent = 'Reset save';
 
