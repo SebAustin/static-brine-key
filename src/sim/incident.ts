@@ -56,7 +56,7 @@ export interface ArrestIncident extends IncidentFacts {
 /** Facts every Job Incident carries: which Job, and what she was driving (null on foot). */
 interface JobFacts extends IncidentFacts {
   readonly jobId: number;
-  readonly jobKind: 'getaway' | 'snatch';
+  readonly jobKind: 'getaway' | 'snatch' | 'tail';
   readonly vehicleType: VehicleType | null;
   readonly colour: VehicleColour | null;
 }
@@ -81,8 +81,11 @@ export interface JobCompletedIncident extends JobFacts {
   readonly seconds: number;
 }
 
-/** A Job failed: she was arrested, the crew's car was wrecked, or dawn came first. The Night goes on. */
+/**
+ * A Job failed: she was arrested, the Job's car was wrecked, dawn came first, or (Tail) the driver
+ * spotted her or she lost the car. The Night goes on.
+ */
 export interface JobFailedIncident extends JobFacts {
   readonly kind: 'job-failed';
-  readonly reason: 'arrested' | 'wrecked' | 'dawn';
+  readonly reason: 'arrested' | 'wrecked' | 'dawn' | 'spotted' | 'lost';
 }

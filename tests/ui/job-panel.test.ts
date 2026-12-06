@@ -21,12 +21,32 @@ describe('job panel', () => {
       title: 'Getaway · $650',
       objective: 'Pick up the crew',
       progress: null,
+      suspicion: null,
     });
     expect(jobPanel(job({ kind: 'lose-heat', at: { x: 0, z: 0 } }))?.objective).toMatch(/Lose the Heat/);
   });
 
   it('shows boarding progress', () => {
     expect(jobPanel(job({ kind: 'crew-boarding', at: { x: 0, z: 0 }, progress: 0.5 }))?.progress).toBe(0.5);
+  });
+});
+
+describe('tail panel', () => {
+  const tail = (suspicion: number, losing: number): JobView['objective'] => ({
+    kind: 'tail', at: { x: 0, z: 0 }, type: 'van', colour: 'white', suspicion, losing, moving: true,
+  });
+  it('names the car, warns when suspicion is high or the car is slipping away, and shows the meter', () => {
+    const view = (objective: JobView['objective']) => jobPanel({ ...job(objective), kind: 'tail', stage: 'tail' });
+    expect(view(tail(0.2, 0))).toMatchObject({ title: 'Tail · $650', objective: 'Tail the white van · not too close, don’t lose it', suspicion: 0.2 });
+    expect(view(tail(0.8, 0))?.objective).toMatch(/suspicious/);
+    expect(view(tail(0.1, 0.3))?.objective).toMatch(/lose the white van/);
+    expect(view({ ...(tail(0, 0) as object), moving: false } as JobView['objective'])?.objective).toMatch(/moves off when you get close/);
+  });
+
+  it('says why a Tail failed', () => {
+    const failed = { outcome: 'failed', kind: 'tail', tick: 100, payout: 0, bonus: 0 } as const;
+    expect(jobResultLine({ ...failed, reason: 'spotted' }, 100)).toMatch(/spotted/);
+    expect(jobResultLine({ ...failed, reason: 'lost' }, 100)).toMatch(/lost them/);
   });
 });
 

@@ -3,6 +3,7 @@ import { districtAt, type District, type WorldLayout } from './layout';
 import type { Vec2 } from './math';
 import type { ProtagonistState } from './protagonist';
 import { nextRandom } from './rng';
+import { distancesTo } from './police';
 import { kerbParkingOffset, lanePoint, pavementPoint, rightOf, type RoadEdge, type RoadGraph } from './road-graph';
 import type { VehicleState } from './vehicle';
 import { VEHICLE_COLOURS, type VehicleColour, type VehicleType } from './vehicle-spec';
@@ -14,8 +15,9 @@ import { VEHICLE_COLOURS, type VehicleColour, type VehicleType } from './vehicle
  *
  * - Getaway: pick up a crew (which sets off an alarm), shake the police, reach the drop-off cold.
  * - Snatch: take a marked parked car, ideally unseen, and deliver it to the drop-off cold.
+ * - Tail: follow a car on its seeded route to its destination without being spotted or losing it.
  */
-export type JobKind = 'getaway' | 'snatch';
+export type JobKind = 'getaway' | 'snatch' | 'tail';
 
 interface SiteBase {
   /** On the pavement: stop here (on foot or at the kerb) and press interact to accept. */
@@ -45,8 +47,15 @@ export interface SnatchSite extends SiteBase {
   readonly target: SnatchTarget;
 }
 
+/** A Tail: the car to follow starts at `target` and drives to `dropOff`, which she never sees. */
+export interface TailSite extends SiteBase {
+  readonly kind: 'tail';
+  /** Where the car to follow sets off (in a lane), and what it looks like. */
+  readonly target: SnatchTarget;
+}
+
 /** Where a Job is offered, what it involves, where it ends, and what it pays. */
-export type JobSite = GetawaySite | SnatchSite;
+export type JobSite = GetawaySite | SnatchSite | TailSite;
 
 export type JobOffer = JobSite & {
   readonly id: number;
@@ -55,7 +64,8 @@ export type JobOffer = JobSite & {
 
 export type GetawayStage = 'collect-crew' | 'shake-police';
 export type SnatchStage = 'take-target' | 'deliver';
-export type JobStage = GetawayStage | SnatchStage;
+export type TailStage = 'tail';
+export type JobStage = GetawayStage | SnatchStage | TailStage;
 
 export interface ActiveJob {
   readonly offer: JobOffer;
@@ -65,6 +75,12 @@ export interface ActiveJob {
   readonly vehicleId: number | null;
   /** Snatch: Witnesses who saw her take the marked car (null until it is taken). */
   readonly takeWitnesses: number | null;
+  /** Tail: how suspicious the driver is, 0..1 (1 = spotted), its peak, and how long she has been too far behind. */
+  readonly suspicion: number;
+  readonly peakSuspicion: number;
+  readonly lostTicks: number;
+  /** Tail: the car waits, parked, until she comes within `TAIL_SET_OFF`; only then does the tail begin. */
+  readonly setOff: boolean;
   /** How long she has been waiting at the pickup, stopped, in a suitable car. */
   readonly boardingTicks: number;
   /** Reports Witnesses filed while the Job ran (the alarm's caller excluded). */
@@ -105,6 +121,18 @@ export type JobObjective =
   | { readonly kind: 'return-to-crew'; readonly at: Vec2 }
   | { readonly kind: 'take-target'; readonly at: Vec2; readonly type: VehicleType; readonly colour: VehicleColour }
   | { readonly kind: 'return-to-target'; readonly at: Vec2 }
+  | {
+      readonly kind: 'tail';
+      readonly at: Vec2;
+      readonly type: VehicleType;
+      readonly colour: VehicleColour;
+      /** 0..1: at 1 the driver has spotted her. */
+      readonly suspicion: number;
+      /** 0..1 once she has fallen too far behind: at 1 the car is lost. */
+      readonly losing: number;
+      /** False while the car still waits for her to come near. */
+      readonly moving: boolean;
+    }
   | { readonly kind: 'lose-heat'; readonly at: Vec2 }
   | { readonly kind: 'reach-drop-off'; readonly at: Vec2 };
 
@@ -140,6 +168,24 @@ const BONUS_SHARE = 0.2;
 /** A Snatch pays this much less per Witness to the take (a car on the police radio is worth less), down to the floor. */
 const WITNESSED_CUT = 0.15;
 const WITNESSED_FLOOR = 0.5;
+/** Tail: too close raises suspicion fast; within view distance and in clear sight, slowly; else it fades. */
+export const TAIL_TOO_CLOSE = 15;
+export const TAIL_IN_VIEW = 30;
+const SUSPICION_CLOSE_RATE = 0.3;
+const SUSPICION_VIEW_RATE = 0.05;
+const SUSPICION_FADE_RATE = 0.06;
+/** Further than this behind, the car is being lost; for this long, it is gone. */
+export const TAIL_LOST_DISTANCE = 100;
+/** The car moves off once she is this close, so she never starts the Tail already losing it. */
+export const TAIL_SET_OFF = 70;
+/** A Tail's marker is within sight of the car's start: just up the street. */
+const TAIL_MARKER_RANGE = 60;
+const TAIL_MARKER_BEHIND = 45;
+const TAIL_LOST_TICKS = 20 * 60;
+/** The followed car has arrived this close to its destination. */
+const TAIL_ARRIVED = 12;
+/** A clean Tail never let suspicion reach this. */
+const CLEAN_SUSPICION = 0.5;
 /** Cars worth snatching. */
 const SNATCH_TYPES: readonly VehicleType[] = ['muscle', 'hatchback', 'van'];
 /** Heat the alarm sets when the crew gets in, and the Heat added when the Job's car is wrecked. */
@@ -209,21 +255,32 @@ export function generateOffer(
     const w = pickEdge(edges, m.rngState);
     const d = pickEdge(edges, w.rngState);
     rng = d.rngState;
-    const marker = pavementPoint(m.edge, m.along);
     const dropOff = lanePoint(d.edge, d.along);
-    const snatch = kindRoll.value < 0.5;
-    const work = snatch ? kerbSpot(w.edge, w.along).position : lanePoint(w.edge, w.along);
+    const kind: JobKind = kindRoll.value < 1 / 3 ? 'getaway' : kindRoll.value < 2 / 3 ? 'snatch' : 'tail';
+    // A Tail's marker is on the same street, a little behind where the car waits.
+    const marker =
+      kind === 'tail'
+        ? pavementPoint(w.edge, w.along >= TAIL_MARKER_BEHIND + 5 ? w.along - TAIL_MARKER_BEHIND : w.along + TAIL_MARKER_BEHIND)
+        : pavementPoint(m.edge, m.along);
+    const work = kind === 'snatch' ? kerbSpot(w.edge, w.along).position : lanePoint(w.edge, w.along);
     if (!clear(marker) || !clear(work) || !clear(dropOff) || distance(work, dropOff) < MIN_RUN || distance(marker, work) < 40) continue;
     const run = distance(marker, work) + distance(work, dropOff);
     const base = { id, marker, dropOff, district: districtAt(layout, marker.x, marker.z) };
-    if (!snatch) return { offer: { ...base, kind: 'getaway', pickup: work, payout: roundPay(300 + run * 0.5) }, rngState: rng };
-    const spot = kerbSpot(w.edge, w.along);
+    if (kind === 'getaway') return { offer: { ...base, kind, pickup: work, payout: roundPay(300 + run * 0.5) }, rngState: rng };
     const type = SNATCH_TYPES[Math.floor(look.value * SNATCH_TYPES.length)]!;
     // Never teal: that is Rosa's own car.
     const colours = VEHICLE_COLOURS.filter((c) => c !== 'teal');
     const colour = colours[Math.floor(paint.value * colours.length)]!;
+    if (kind === 'snatch') {
+      const spot = kerbSpot(w.edge, w.along);
+      return { offer: { ...base, kind, target: { ...spot, type, colour }, payout: roundPay(250 + run * 0.5) }, rngState: rng };
+    }
+    // A Tail's car waits just up the street from the marker, and must be able to reach its destination.
+    if (distance(marker, work) > TAIL_MARKER_RANGE) continue;
+    if (!Number.isFinite(distancesTo(graph, d.edge.from)[w.edge.to]!)) continue;
+    const heading = Math.atan2(w.edge.dir.x, w.edge.dir.z);
     return {
-      offer: { ...base, kind: 'snatch', target: { ...spot, type, colour }, payout: roundPay(250 + run * 0.5) },
+      offer: { ...base, kind, target: { position: work, heading, type, colour }, payout: roundPay(200 + run * 0.6) },
       rngState: rng,
     };
   }
@@ -233,6 +290,25 @@ export function generateOffer(
 /** Where the work of a Job happens: the crew pickup, or the marked car. */
 function workPoint(site: JobSite): Vec2 {
   return site.kind === 'getaway' ? site.pickup : site.target.position;
+}
+
+/** The way on from an edge for a Tail's car heading to its destination edge (shortest path, cached). */
+export function tailRoute(graph: RoadGraph, destination: RoadEdge, dist: Float64Array, edge: RoadEdge): number | null {
+  // Like ordinary traffic it never U-turns, except at a dead end where there is no other way.
+  const all = graph.outgoing.get(edge.to) ?? [];
+  const forward = all.filter((id) => graph.edges[id]!.to !== edge.from);
+  const options = forward.length > 0 ? forward : all;
+  if (options.includes(destination.id)) return destination.id;
+  let best: number | null = null;
+  let bestCost = Infinity;
+  options.forEach((id) => {
+    const cost = graph.edges[id]!.length + dist[graph.edges[id]!.to]!;
+    if (cost < bestCost) {
+      bestCost = cost;
+      best = id;
+    }
+  });
+  return best;
 }
 
 function stockOffers(
@@ -314,10 +390,14 @@ export function acceptJob(jobs: JobState, offerId: number, f: JobFacts): Accepte
   if (!offer || jobs.active) return { jobs, incidents: [] };
   const active: ActiveJob = {
     offer,
-    stage: offer.kind === 'getaway' ? 'collect-crew' : 'take-target',
+    stage: offer.kind === 'getaway' ? 'collect-crew' : offer.kind === 'snatch' ? 'take-target' : 'tail',
     startedAt: f.tick,
     vehicleId: null,
     takeWitnesses: null,
+    suspicion: 0,
+    peakSuspicion: 0,
+    lostTicks: 0,
+    setOff: false,
     boardingTicks: 0,
     witnesses: 0,
     peakHeat: 0,
@@ -332,10 +412,22 @@ export function acceptJob(jobs: JobState, offerId: number, f: JobFacts): Accepte
  * A Snatch's marked car still waiting to be parked: the world parks it as soon as its kerb spot is
  * clear of other vehicles and of her, then calls `withJobVehicle`.
  */
-export function pendingTarget(jobs: JobState): SnatchTarget | null {
+export function pendingTarget(jobs: JobState): { kind: 'snatch' | 'tail'; target: SnatchTarget } | null {
   const active = jobs.active;
-  if (!active || active.offer.kind !== 'snatch' || active.stage !== 'take-target' || active.vehicleId !== null) return null;
-  return active.offer.target;
+  if (!active || active.vehicleId !== null || active.offer.kind === 'getaway') return null;
+  return { kind: active.offer.kind, target: active.offer.target };
+}
+
+/** A Tail's car that is parked and waiting for her to come near, or null. */
+export function tailWaiting(jobs: JobState): number | null {
+  const active = jobs.active;
+  if (active?.offer.kind !== 'tail' || active.setOff || active.vehicleId === null) return null;
+  return active.vehicleId;
+}
+
+/** The Tail's car has moved off: suspicion and the lost timer start counting. */
+export function withTailSetOff(jobs: JobState): JobState {
+  return jobs.active ? { ...jobs, active: { ...jobs.active, setOff: true } } : jobs;
 }
 
 /** Record the id the world gave the Snatch's marked car. */
@@ -351,6 +443,8 @@ export interface JobTick extends JobFacts {
   readonly newWitnesses: number;
   /** Vehicles taken this tick, and how many Witnesses saw each taking. */
   readonly takings: readonly { readonly vehicleId: number; readonly witnesses: number }[];
+  /** Tail: how far she is from the followed car, and whether its driver can see her clearly. */
+  readonly tail: { readonly distance: number; readonly inView: boolean } | null;
 }
 
 export interface JobUpdate {
@@ -379,7 +473,7 @@ function fail(jobs: JobState, active: ActiveJob, reason: JobFailedIncident['reas
     earned: 0,
     alarm: null,
     // The scattering crew (or a buyer's tip-off) costs Heat only for a wreck she was driving into.
-    heatPenalty: reason === 'wrecked' && active.stage !== 'take-target' ? WRECK_HEAT : 0,
+    heatPenalty: reason === 'wrecked' && (active.stage === 'shake-police' || active.stage === 'deliver') ? WRECK_HEAT : 0,
     ...(active.stage === 'take-target' && active.vehicleId !== null ? { removeVehicle: active.vehicleId } : {}),
   };
 }
@@ -394,9 +488,16 @@ export function cleanBonus(payout: number, witnesses: number, peakHeat: number):
  * What a completed Job pays. A Getaway pays its payout plus the clean-work bonus. A Snatch pays less
  * for every Witness to the take, and its first bonus share is for an unseen take instead of few Witnesses.
  */
-export function jobPay(active: Pick<ActiveJob, 'offer' | 'witnesses' | 'peakHeat' | 'takeWitnesses'>): { payout: number; bonus: number } {
+export function jobPay(
+  active: Pick<ActiveJob, 'offer' | 'witnesses' | 'peakHeat' | 'takeWitnesses' | 'peakSuspicion'>,
+): { payout: number; bonus: number } {
   const full = active.offer.payout;
   if (active.offer.kind === 'getaway') return { payout: full, bonus: cleanBonus(full, active.witnesses, active.peakHeat) };
+  if (active.offer.kind === 'tail') {
+    // A clean Tail: the driver never grew more than a little suspicious, and Heat stayed low.
+    const shares = (active.peakSuspicion < CLEAN_SUSPICION ? 1 : 0) + (active.peakHeat <= CLEAN_PEAK_HEAT ? 1 : 0);
+    return { payout: full, bonus: Math.round(full * BONUS_SHARE * shares) };
+  }
   const seen = active.takeWitnesses ?? 0;
   const payout = Math.round(full * Math.max(WITNESSED_FLOOR, 1 - WITNESSED_CUT * seen));
   const shares = (seen === 0 ? 1 : 0) + (active.peakHeat <= CLEAN_PEAK_HEAT ? 1 : 0);
@@ -460,6 +561,21 @@ export function updateJobs(jobs: JobState, t: JobTick): JobUpdate {
     };
   }
 
+  if (tracked.stage === 'tail') {
+    if (!jobCar || !t.tail || !tracked.setOff) return going(tracked);
+    // Getting into the car she is meant to be following blows the Tail at once.
+    if (t.protagonist.mode === 'driving' && t.protagonist.vehicleId === jobCar.id) return fail(jobs, { ...tracked, suspicion: 1 }, 'spotted', t);
+    const { distance: gap, inView } = t.tail;
+    const rate = gap < TAIL_TOO_CLOSE ? SUSPICION_CLOSE_RATE : gap < TAIL_IN_VIEW && inView ? SUSPICION_VIEW_RATE : -SUSPICION_FADE_RATE;
+    const suspicion = Math.min(1, Math.max(0, tracked.suspicion + rate / 60));
+    const lostTicks = gap > TAIL_LOST_DISTANCE ? tracked.lostTicks + 1 : 0;
+    const next: ActiveJob = { ...tracked, suspicion, peakSuspicion: Math.max(tracked.peakSuspicion, suspicion), lostTicks };
+    if (suspicion >= 1) return fail(jobs, next, 'spotted', t);
+    if (lostTicks >= TAIL_LOST_TICKS) return fail(jobs, next, 'lost', t);
+    if (distance(jobCar.position, offer.dropOff) <= TAIL_ARRIVED) return complete(jobs, next, t);
+    return going(next);
+  }
+
   if (tracked.stage === 'take-target') {
     // The take itself: she gets into the marked car. Who saw it decides the pay.
     const taking = t.takings.find((x) => x.vehicleId === tracked.vehicleId);
@@ -494,6 +610,18 @@ export function jobView(jobs: JobState, protagonist: ProtagonistState, vehicles:
       if (atPickup && (!car || car.type === 'scooter')) return { kind: 'need-car', at: offer.pickup };
       if (active.boardingTicks > 0) return { kind: 'crew-boarding', at: offer.pickup, progress: active.boardingTicks / BOARDING_TICKS };
       return { kind: 'collect-crew', at: offer.pickup };
+    }
+    if (active.stage === 'tail' && offer.kind === 'tail') {
+      const at = jobCar ? { x: jobCar.position.x, z: jobCar.position.z } : offer.target.position;
+      return {
+        kind: 'tail',
+        at,
+        type: offer.target.type,
+        colour: offer.target.colour,
+        suspicion: active.suspicion,
+        losing: active.lostTicks / TAIL_LOST_TICKS,
+        moving: active.setOff,
+      };
     }
     if (active.stage === 'take-target' && offer.kind === 'snatch') {
       // The drop-off stays hidden until she has the car.

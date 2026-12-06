@@ -6,7 +6,7 @@ Static is a stylised low-poly 3D browser game built for the [Ultimate AI Game Ha
 
 **▶ Play: https://static-brine-key.vercel.app** (desktop browser)
 
-> **Status:** early build (ticket 10). Rosa drives, gets out on foot, and takes parked cars or carjacks stopped traffic on a grey-box Brine Key, where traffic and pedestrians fill the streets around her. Anyone who sees a crime becomes a Witness and files a Report describing her car and clothes, sometimes wrongly. Police hunt that description: Heat rises, cruisers search and chase, and a box-in means an arrest and a fine. Respray shops and wardrobe stashes change her paint or clothes, so the Reports go stale and the trail goes cold. Green beams mark **Jobs**. In a **Getaway** she picks up a crew, shakes off the police their alarm brings, and reaches a drop-off. In a **Snatch** she steals a marked car, ideally unseen, and delivers it. Both pay a clean-work bonus.
+> **Status:** early build (ticket 11). Rosa drives, gets out on foot, and takes parked cars or carjacks stopped traffic on a grey-box Brine Key, where traffic and pedestrians fill the streets around her. Anyone who sees a crime becomes a Witness and files a Report describing her car and clothes, sometimes wrongly. Police hunt that description: Heat rises, cruisers search and chase, and a box-in means an arrest and a fine. Respray shops and wardrobe stashes change her paint or clothes, so the Reports go stale and the trail goes cold. Green beams mark **Jobs**. In a **Getaway** she picks up a crew, shakes off the police their alarm brings, and reaches a drop-off. In a **Snatch** she steals a marked car, ideally unseen, and delivers it. In a **Tail** she follows a car to wherever it is going without being spotted. All three pay a clean-work bonus.
 
 | Action | Keyboard | Gamepad |
 |---|---|---|
@@ -63,6 +63,8 @@ There are four **vehicle types** (hatchback, muscle car, van, scooter) with diff
 
 A **Snatch** parks a marked car at a kerb when she accepts it. The drop-off stays hidden until she has the car. Taking it is an ordinary theft, so anyone who sees it files Reports and raises Heat. Each Witness also cuts the payout by 15%, down to half. The bonus has two 20% shares: one for an unseen take, one for low Heat. A wrecked marked car, an arrest or dawn fails the Job.
 
+A **Tail** puts a car just up the street from its marker. It waits until she is within 70 m, then drives a seeded shortest route to a destination she never sees. Its driver grows suspicious fast if she is within 15 m, and slowly if she stays in clear view within 30 m. Hanging back lets the suspicion fade. A full meter means she has been spotted. Staying more than 100 m behind for 20 s means she has lost it. The car arriving at its destination is a success, with a bonus share for never letting suspicion pass half and another for low Heat.
+
 Everything the game does goes through the **simulation facade**: start a Night from a seed and save, `tick(input)`, `snapshot()`, `drainIncidents()`, `endNight()`. Tests use the same facade, so a seed plus an input sequence always reproduces the same Night.
 
 Design docs: [glossary](GLOSSARY.md) · [decision records](docs/adr/) · [spec and tickets](.scratch/static/).
@@ -73,7 +75,7 @@ This table grows as the build progresses. The hackathon requires it.
 
 | Tool / model | What it did |
 |---|---|
-| Claude Code (Claude Opus 5.5) | Design interview, glossary, ADRs, spec and tickets. Wrote the simulation core, renderer, tests and CI (ticket 01), the arcade vehicle model, gamepad input and chase camera (ticket 02), the Brine Key generator, island renderer and maps (ticket 03), on-foot play, vehicle types, damage and parking (ticket 04), the road graph, traffic AI and pedestrians (ticket 05), Witnesses, Reports and ramming (ticket 06), Heat, police AI and arrests (ticket 07), respray shops, wardrobe stashes and stale Reports (ticket 08), the Job framework and Getaway (ticket 09), and the Snatch (ticket 10). Tuned handling against a scripted handling report |
+| Claude Code (Claude Opus 5.5) | Design interview, glossary, ADRs, spec and tickets. Wrote the simulation core, renderer, tests and CI (ticket 01), the arcade vehicle model, gamepad input and chase camera (ticket 02), the Brine Key generator, island renderer and maps (ticket 03), on-foot play, vehicle types, damage and parking (ticket 04), the road graph, traffic AI and pedestrians (ticket 05), Witnesses, Reports and ramming (ticket 06), Heat, police AI and arrests (ticket 07), respray shops, wardrobe stashes and stale Reports (ticket 08), the Job framework and Getaway (ticket 09), the Snatch (ticket 10), and the Tail (ticket 11). Tuned handling against a scripted handling report |
 
 ## Licence
 

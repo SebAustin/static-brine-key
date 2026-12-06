@@ -254,6 +254,11 @@ html, body {
   background: linear-gradient(90deg, var(--colour-job) var(--progress, 0%), rgb(255 255 255 / 18%) 0);
 }
 
+[data-hud='job-progress'][data-tone='suspicion'] {
+  height: 6px;
+  background: linear-gradient(90deg, #ff4d6d var(--progress, 0%), rgb(255 255 255 / 18%) 0);
+}
+
 #job-result {
   position: fixed;
   inset: 22vh 0 auto 0;

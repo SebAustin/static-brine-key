@@ -41,7 +41,8 @@ export function createHud(root: HTMLElement): Hud {
       const meter = heatMeter(snapshot.heat);
       const boxing = Math.round(snapshot.arrestProgress * 20);
       const panel = jobPanel(snapshot.job);
-      const boarding = panel?.progress === null || panel?.progress === undefined ? -1 : Math.round(panel.progress * 20);
+      const meterValue = panel?.progress ?? panel?.suspicion ?? null;
+      const boarding = meterValue === null ? -1 : Math.round(meterValue * 20);
       const result = jobResultLine(snapshot.lastJobResult, snapshot.tick);
       const text = `${snapshot.night}|${nightClockLabel(snapshot.nightProgress)}|${kmh}|${snapshot.district}|${hint}|${snapshot.witnessed}|${meter.filled}${meter.tone}|${boxing}|${snapshot.money}|${panel?.title}|${panel?.objective}|${boarding}|${result}`;
       if (text === lastText) return;
@@ -65,6 +66,7 @@ export function createHud(root: HTMLElement): Hud {
       jobObjective.textContent = panel?.objective ?? '';
       jobProgress.hidden = boarding < 0;
       jobProgress.style.setProperty('--progress', `${Math.max(0, boarding) * 5}%`);
+      jobProgress.dataset.tone = panel?.suspicion === null || panel?.suspicion === undefined ? '' : 'suspicion';
       jobResult.hidden = result === null;
       jobResult.textContent = result ?? '';
       jobResult.dataset.outcome = snapshot.lastJobResult?.outcome ?? '';

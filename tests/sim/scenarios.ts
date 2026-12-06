@@ -7,9 +7,10 @@ import {
   type Obstacle,
   type PopulationOptions,
   type Simulation,
+  type Snapshot,
   type WorldLayout,
 } from '../../src/sim';
-import { driven, driveTo, goTo, hold, newSim, pressInteract } from './helpers';
+import { driven, driveTo, goTo, hold, inputToward, newSim, pressInteract } from './helpers';
 
 export const SECOND = TICK_RATE;
 export const NORTH = 0;
@@ -140,4 +141,49 @@ export function takeTarget(sim: Simulation): void {
   goTo(sim, KERB - 2.2, SNATCH.target.position.z, 0.8);
   const taken = pressInteract(sim);
   expect(driven(taken)).toMatchObject({ type: 'muscle', colour: 'red' });
+}
+
+/** A Tail on the test street: a yellow hatchback sets off up the northbound lane; she starts beside the marker. */
+export const TAIL = {
+  kind: 'tail',
+  marker: { x: -7.6, z: 2 },
+  target: { position: { x: -3, z: 60 }, heading: NORTH, type: 'hatchback', colour: 'yellow' },
+  dropOff: { x: -3, z: 380 },
+  payout: 400,
+} as const;
+
+/** Rosa in her hatchback at the south end of the test street, beside the Tail marker; accepts it. */
+export function tailStreet(options: GetawayOptions = {}): Simulation {
+  const sim = newSim({
+    seed: options.seed ?? 1,
+    save: { ...newSave(), money: options.money ?? 0 },
+    layout: street(options.obstacles),
+    spawn: { position: { x: -3, z: 0 }, heading: NORTH },
+    population: { ambient: false, ...options.population },
+    jobs: [TAIL],
+  });
+  hold(sim, NEUTRAL_INPUT, SECOND);
+  expect(sim.snapshot().interaction).toMatchObject({ kind: 'accept-job', jobKind: 'tail' });
+  pressInteract(sim);
+  return sim;
+}
+
+/**
+ * Follow the Tail's car up the street, holding `gap` metres behind it, until the Job ends or time
+ * runs out. Returns every snapshot.
+ */
+export function follow(sim: Simulation, gap: number, seconds: number): Snapshot[] {
+  const out: Snapshot[] = [];
+  for (let i = 0; i < seconds * SECOND && sim.snapshot().job; i++) {
+    const s = sim.snapshot();
+    const car = s.vehicles.find((v) => v.id === s.job?.vehicleId);
+    const ahead = car ? car.position.z - s.protagonist.position.z : gap + 20;
+    // Match the car's speed, plus a little to close (or open) the gap: a steady tail, no overshoot.
+    const desired = Math.max(0, Math.min(25, (car?.speed ?? 0) + 0.4 * (ahead - gap)));
+    const speed = s.vehicle?.speed ?? 0;
+    const steer = inputToward(s, -3, s.protagonist.position.z + 25, Math.max(0, Math.min(1, (desired - speed) / 3)));
+    sim.tick({ ...steer, brake: speed > desired + 1 ? Math.min(1, (speed - desired) / 4) : 0 });
+    out.push(sim.snapshot());
+  }
+  return out;
 }
