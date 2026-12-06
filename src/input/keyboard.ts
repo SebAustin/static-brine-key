@@ -23,6 +23,13 @@ export function createKeyboardInput(target: Window): KeyboardInput {
   const anyHeld = (codes: readonly string[]): boolean => codes.some((code) => held.has(code));
   const anyTapped = (codes: readonly string[]): boolean => codes.some((code) => tapped.has(code));
 
+  // Only a control on a screen that is showing: a button left focused on a hidden screen must not
+  // swallow the driving keys.
+  const isControl = (element: EventTarget | null): boolean => {
+    if (typeof (element as Element | null)?.closest !== 'function') return false;
+    const el = element as Element;
+    return el.closest('button, input, select, textarea, a[href]') !== null && el.closest('[hidden]') === null;
+  };
   const onDown = (event: KeyboardEvent): void => {
     // Leave browser and OS shortcuts (Cmd+D, Ctrl+A...) alone. On macOS, keyup is not
     // delivered for keys released while Cmd is held, so tracking them would leave keys stuck.
@@ -31,6 +38,8 @@ export function createKeyboardInput(target: Window): KeyboardInput {
       return;
     }
     if (!GAME_KEYS.has(event.code)) return;
+    // A focused control on a screen (the Dawn News, the summary) keeps Space and arrows for itself.
+    if (isControl(event.target)) return;
     event.preventDefault();
     held.add(event.code);
     if (!event.repeat) tapped.add(event.code);

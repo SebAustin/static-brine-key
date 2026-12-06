@@ -60,6 +60,14 @@
           </div>
         </div>
       </section>
+      <section id="news" class="screen" role="dialog" aria-modal="true" aria-labelledby="news-heading" aria-describedby="news-lines" hidden>
+        <div class="card news">
+          <p class="kicker"><span data-news="kicker"></span> <span class="badge" data-news="badge"></span></p>
+          <h2 id="news-heading">Dawn News</h2>
+          <ol id="news-lines" class="lines" data-news="lines" aria-live="polite"></ol>
+          <div class="actions"><button type="button" data-news="next">Next</button></div>
+        </div>
+      </section>
       <section id="summary" class="screen" role="dialog" aria-modal="true" aria-labelledby="summary-heading" hidden>
         <div class="card">
           <p class="kicker" data-summary="kicker"></p>
@@ -79,6 +87,7 @@
           <p class="kicker" data-ending="kicker"></p>
           <h2 id="ending-heading" data-ending="heading"></h2>
           <p class="lede" data-ending="text"></p>
+          <ol class="lines" data-ending="bulletin" aria-live="polite"></ol>
           <div class="actions"><button type="button" data-ending="go"></button></div>
         </div>
       </section>

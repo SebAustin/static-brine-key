@@ -6,7 +6,7 @@ Static is a stylised low-poly 3D browser game built for the [Ultimate AI Game Ha
 
 **▶ Play: https://static-brine-key.vercel.app** (desktop browser)
 
-> **Status:** early build (ticket 13). Rosa drives, gets out on foot, and takes parked cars or carjacks stopped traffic on a grey-box Brine Key, where traffic and pedestrians fill the streets around her. Anyone who sees a crime becomes a Witness and files a Report describing her car and clothes, sometimes wrongly. Police hunt that description: Heat rises, cruisers search and chase, and a box-in means an arrest and a fine. Respray shops and wardrobe stashes change her paint or clothes, so the Reports go stale and the trail goes cold. Green beams mark **Jobs**. In a **Getaway** she picks up a crew, shakes off the police their alarm brings, and reaches a drop-off. In a **Snatch** she steals a marked car, ideally unseen, and delivers it. In a **Tail** she follows a car to wherever it is going without being spotted. All three pay a clean-work bonus. Play runs over five 25-minute **Nights** to repay **The Debt** ($6,000). The island opens up as the Nights go on. Progress saves in the browser, and the story has two endings, followed by Free Nights.
+> **Status:** early build (ticket 14). Rosa drives, gets out on foot, and takes parked cars or carjacks stopped traffic on a grey-box Brine Key, where traffic and pedestrians fill the streets around her. Anyone who sees a crime becomes a Witness and files a Report describing her car and clothes, sometimes wrongly. Police hunt that description: Heat rises, cruisers search and chase, and a box-in means an arrest and a fine. Respray shops and wardrobe stashes change her paint or clothes, so the Reports go stale and the trail goes cold. Green beams mark **Jobs**. In a **Getaway** she picks up a crew, shakes off the police their alarm brings, and reaches a drop-off. In a **Snatch** she steals a marked car, ideally unseen, and delivers it. In a **Tail** she follows a car to wherever it is going without being spotted. All three pay a clean-work bonus. Play runs over five 25-minute **Nights** to repay **The Debt** ($6,000). The island opens up as the Nights go on. Progress saves in the browser, and the story has two endings, followed by Free Nights. Every dawn the **Dawn News** recaps what she actually did that Night.
 
 | Action | Keyboard | Gamepad |
 |---|---|---|
@@ -26,7 +26,7 @@ pnpm install
 pnpm dev
 ```
 
-Open the printed URL. Add `?seed=123` to the URL for a repeatable Night.
+Open the printed URL. Add `?seed=123` to the URL for a repeatable Night, or `?ai=off` to play with the pre-written Dawn News only (no calls to the Broadcast endpoint).
 
 ## Scripts
 
@@ -80,6 +80,19 @@ A **Snatch** parks a marked car at a kerb when she accepts it. The drop-off stay
 
 A **Tail** puts a car just up the street from its marker. It waits until she is within 70 m, then drives a seeded shortest route to a destination she never sees. Its driver grows suspicious fast if she is within 15 m, and slowly if she stays in clear view within 30 m. Hanging back lets the suspicion fade. A full meter means she has been spotted. Staying more than 100 m behind for 20 s means she has lost it. The car arriving at its destination is a success, with a bonus share for never letting suspicion pass half and another for low Heat.
 
+**Dawn News** (`src/broadcast`, `api/broadcast.ts`). At every dawn the Night's Incidents become a short news bulletin, shown as subtitled lines (anchor and reporter) before the summary. A final bulletin closes each ending. The browser never talks to an AI provider. It sends the Incident log to the **Broadcast endpoint**, a Vercel Function, as enums and numbers only, so nothing a player types can reach a prompt. The endpoint validates the request and turns it into a small set of facts: counts, Districts, the car and outfit of each kind of Incident, Jobs done and failed. Then it asks Claude Haiku 5.5 through the Vercel AI Gateway for lines in a fixed JSON shape, under a fixed system prompt: the Brine Key voice, PG-13, no real people, brands or places, no weapons, and nothing that isn't in the facts. Every reply is schema-checked and content-checked: line count and length, a banned-word list, no links or handles, and no number that isn't in the facts. Anything wrong falls back to **pre-written lines** chosen by the kinds of Incident the Night had, filled in from the same facts:
+
+- a bad reply
+- a timeout (8 s)
+- a Gateway error or spent credit
+- a rate limit (6 a minute per player, 120 a minute per instance)
+- `BROADCAST_AI=off` on the server
+- no endpoint at all (local play, offline)
+
+A badge on screen says *Live* or *Pre-written*, so the Dawn News always airs. Tests stub the model at the Gateway boundary (ADR-0002, 0003, 0006).
+
+The spending cap is the AI Gateway's prepaid credit with auto top-up off. When the credit runs out, the Gateway refuses calls and players get pre-written news. The function authenticates to the Gateway with Vercel's OIDC token, so the repository holds no key. Any secret lives only in Vercel environment variables.
+
 Everything the game does goes through the **simulation facade**: start a Night from a seed and save, `tick(input)`, `snapshot()`, `drainIncidents()`, `endNight()`. Tests use the same facade, so a seed plus an input sequence always reproduces the same Night.
 
 Design docs: [glossary](GLOSSARY.md) · [decision records](docs/adr/) · [spec and tickets](.scratch/static/).
@@ -119,7 +132,8 @@ This table grows as the build progresses. The hackathon requires it.
 
 | Tool / model | What it did |
 |---|---|
-| Claude Code (Claude Opus 5.5) | Design interview, glossary, ADRs, spec and tickets. Wrote the simulation core, renderer, tests and CI (ticket 01), the arcade vehicle model, gamepad input and chase camera (ticket 02), the Brine Key generator, island renderer and maps (ticket 03), on-foot play, vehicle types, damage and parking (ticket 04), the road graph, traffic AI and pedestrians (ticket 05), Witnesses, Reports and ramming (ticket 06), Heat, police AI and arrests (ticket 07), respray shops, wardrobe stashes and stale Reports (ticket 08), the Job framework and Getaway (ticket 09), the Snatch (ticket 10), the Tail (ticket 11), Nights, The Debt, unlocks, saves and endings (ticket 12), and the bot test runs that found and fixed two game bugs (ticket 13). Tuned handling against a scripted handling report |
+| Claude Code (Claude Opus 5.5) | Design interview, glossary, ADRs, spec and tickets. Wrote the simulation core, renderer, tests and CI (ticket 01), the arcade vehicle model, gamepad input and chase camera (ticket 02), the Brine Key generator, island renderer and maps (ticket 03), on-foot play, vehicle types, damage and parking (ticket 04), the road graph, traffic AI and pedestrians (ticket 05), Witnesses, Reports and ramming (ticket 06), Heat, police AI and arrests (ticket 07), respray shops, wardrobe stashes and stale Reports (ticket 08), the Job framework and Getaway (ticket 09), the Snatch (ticket 10), the Tail (ticket 11), Nights, The Debt, unlocks, saves and endings (ticket 12), the bot test runs that found and fixed two game bugs (ticket 13), and the Dawn News endpoint, its guardrails, fallback lines and screen (ticket 14). Tuned handling against a scripted handling report |
+| Claude Haiku 5.5 via Vercel AI Gateway (in the game) | Writes each dawn's Dawn News lines from that Night's Incidents, through the Broadcast endpoint. It writes words only and never decides anything in the game (ADR-0006) |
 
 ## Licence
 

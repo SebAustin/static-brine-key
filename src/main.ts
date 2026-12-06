@@ -1,6 +1,9 @@
 import './styles.css';
 import { advanceClock } from './app/fixed-step';
 import { clearSave, loadSave, storeSave } from './app/save-store';
+import { requestBroadcast, toWire } from './broadcast/client';
+import type { BroadcastLine, BroadcastResponse } from './broadcast/lines';
+import type { WireIncident } from './broadcast/request';
 import { combineInputs, readConnectedGamepads } from './input/gamepad';
 import { createKeyboardInput } from './input/keyboard';
 import { createWorldView } from './render/scene';
@@ -60,6 +63,80 @@ function readSpawn(): Spawn | undefined {
   return { position: { x, z }, heading: (degrees * Math.PI) / 180 };
 }
 
+/** `?ai=off`: never call the Broadcast endpoint (pre-written lines only), for tests and offline play. */
+const aiDisabled = new URLSearchParams(window.location.search).get('ai') === 'off';
+
+function lineItem(line: BroadcastLine): HTMLLIElement {
+  const li = document.createElement('li');
+  const who = document.createElement('span');
+  who.className = 'speaker';
+  who.textContent = line.speaker === 'anchor' ? 'Anchor' : 'Reporter';
+  const text = document.createElement('span');
+  text.textContent = line.text;
+  li.append(who, text);
+  return li;
+}
+
+/** How often the next Dawn News line comes in on its own. */
+const NEWS_LINE_MS = 3500;
+const CONTINUE_GRACE_MS = 600;
+
+/**
+ * Open the Dawn News screen at once ("Tuning in"), so dawn never looks like a hang, and return the
+ * function that airs the lines when they arrive: one at a time (Next), then hand on (Continue).
+ */
+function openNews(night: number): (news: BroadcastResponse, done: () => void) => void {
+  const screen = element('#news');
+  const list = element('[data-news="lines"]');
+  const next = element<HTMLButtonElement>('[data-news="next"]');
+  const badge = element('[data-news="badge"]');
+  element('[data-news="kicker"]').textContent = `The morning after Night ${night}`;
+  badge.textContent = 'Tuning in';
+  delete badge.dataset.live;
+  list.replaceChildren();
+  next.textContent = 'Next';
+  next.disabled = true;
+  next.onclick = null;
+  screen.hidden = false;
+  next.focus();
+
+  return (news, done) => {
+    badge.textContent = news.live ? 'Live' : 'Pre-written';
+    badge.dataset.live = String(news.live);
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let shown = 0;
+    // A press meant for "Next" that lands just as the last line appears must not skip the
+    // summary in: Continue only takes effect once it has been on screen for a moment.
+    let continueFrom = Infinity;
+    const reveal = () => {
+      if (shown < news.lines.length) list.append(lineItem(news.lines[shown++]!));
+      const finished = shown >= news.lines.length;
+      next.textContent = finished ? 'Continue' : 'Next';
+      if (finished && continueFrom === Infinity) continueFrom = performance.now() + CONTINUE_GRACE_MS;
+    };
+    // Lines come in on their own every few seconds; Next hurries them along. The screen is already
+    // showing, so its live region announces each line as it is added.
+    const timer = window.setInterval(() => (shown < news.lines.length ? reveal() : window.clearInterval(timer)), NEWS_LINE_MS);
+    if (reduced) while (shown < news.lines.length) reveal();
+    else reveal();
+    next.onclick = () => {
+      if (shown < news.lines.length) return reveal();
+      if (performance.now() < continueFrom) return;
+      window.clearInterval(timer);
+      screen.hidden = true;
+      done();
+    };
+    next.disabled = false;
+    next.focus();
+  };
+}
+
+/** The Dawn News request for a Night that just ended. */
+function newsRequest(night: number, save: Save, incidents: readonly WireIncident[], moneyEarned: number, ending: Save['ending'] = null) {
+  // `ending` is set only for the ending's own bulletin: a Free Night's news is not the finale again.
+  return { kind: 'dawn-news' as const, night, ending, debt: save.debt, moneyEarned, incidents };
+}
+
 function element<T extends HTMLElement>(selector: string): T {
   const found = document.querySelector<T>(selector);
   if (!found) throw new Error(`Page markup is missing ${selector}`);
@@ -74,6 +151,13 @@ function nextNight(): void {
 
 function showEnding(save: Save): void {
   const screen = element('#ending');
+  // A final bulletin, written for the ending (pre-written if the endpoint can't answer).
+  const bulletin = element('[data-ending="bulletin"]');
+  bulletin.replaceChildren();
+  // Its closing line is the one written for the ending (the rest would recap an empty Night).
+  void requestBroadcast(newsRequest(save.night - 1, save, [], 0, save.ending), { disabled: aiDisabled })
+    .then((news) => bulletin.replaceChildren(...news.lines.slice(-1).map(lineItem)))
+    .catch(() => bulletin.replaceChildren());
   const repaid = save.ending === 'repaid';
   element('[data-ending="kicker"]').textContent = repaid ? 'The Debt' : `Dawn after Night ${save.night - 1}`;
   element('[data-ending="heading"]').textContent = repaid ? 'Paid in full.' : 'The Debt stands.';
@@ -208,7 +292,16 @@ async function playNight({ save, seed, spawn, persist }: NightOptions): Promise<
     // A Job still running at dawn fails as the Night ends: count it.
     const summary = { ...before, jobsFailed: before.jobsFailed + incidents.filter((i) => i.kind === 'job-failed' && i.reason === 'dawn').length };
     if (persist) storeSave(localStorage, next);
-    showSummary(next, summary, persist);
+    // The Dawn News recaps the Night's Incidents, then the summary (where she repays) follows.
+    const air = openNews(save.night);
+    const toSummary = () => showSummary(next, summary, persist);
+    void requestBroadcast(newsRequest(save.night, next, toWire(incidents), summary.moneyEarned), { disabled: aiDisabled })
+      .then((news) => air(news, toSummary))
+      .catch(() => {
+        // The client never rejects, but if it ever did, dawn must still reach the summary.
+        element('#news').hidden = true;
+        toSummary();
+      });
   };
 
   const runFrame = (now: number): void => {

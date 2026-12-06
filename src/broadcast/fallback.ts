@@ -1,0 +1,69 @@
+import type { BroadcastFacts, BroadcastLine } from './lines';
+
+/**
+ * Pre-written Dawn News: what airs when the model is off, slow, over its cap or rejected. Lines are
+ * chosen by the kinds of Incident the Night had and filled from the facts, so the fallback still
+ * talks about what she actually did. Choices depend only on the facts (no randomness), so the same
+ * Night always gets the same fallback.
+ */
+const pick = <T>(options: readonly T[], salt: number): T => options[Math.abs(salt) % options.length]!;
+
+function storyLines(f: BroadcastFacts, salt: number): string[] {
+  // Each line uses its own Incident's place and car, not the Night's in general.
+  const at = (kind: keyof BroadcastFacts['first']) => f.first[kind]?.where ?? f.districts[0] ?? 'the island';
+  const car = (kind: keyof BroadcastFacts['first']) => {
+    const v = f.first[kind]?.vehicle ?? f.vehicle;
+    return v ? `a ${v}` : 'a car nobody can quite describe';
+  };
+  const lines: string[] = [];
+  if (f.counts.arrest > 0) {
+    lines.push(pick([
+      `Police report an arrest overnight after a pursuit through ${at('arrest')}. The driver was fined and released before sunrise.`,
+      `Officers boxed in ${car('arrest')} in ${at('arrest')} last night. A fine was paid. Nobody is saying much else.`,
+    ], salt));
+  }
+  if (f.counts['job-completed'] > 0) {
+    lines.push(pick([
+      `Sources describe a busy night for certain unlicensed couriers. Something left ${at('job-completed')} in a hurry and did not come back.`,
+      `Residents of ${at('job-completed')} report a car that came, went, and was never seen leaving. Make of that what you will.`,
+    ], salt + 1));
+  }
+  if (f.counts['crew-collected'] > 0) {
+    lines.push(`An alarm sounded in ${at('crew-collected')} overnight. Witnesses saw people pile into ${car('crew-collected')} and vanish.`);
+  }
+  if (f.counts['vehicle-taken'] > 0) {
+    lines.push(pick([
+      `Car owners in ${at('vehicle-taken')}, check your driveways: ${car('vehicle-taken')} was taken overnight, and police want a word with whoever took it.`,
+      `Another car-theft report this morning: ${car('vehicle-taken')}, last seen in ${at('vehicle-taken')}${f.first['vehicle-taken']?.outfit ? `, driven by someone in a ${f.first['vehicle-taken'].outfit}` : ''}.`,
+    ], salt + 2));
+  }
+  if (f.counts['job-failed'] > 0) {
+    lines.push(`Something was planned in ${at('job-failed')} last night, and by every account it went wrong. Whoever was behind it is keeping their head down.`);
+  }
+  if (f.counts.ram > 0) {
+    lines.push(`Fender-benders across ${at('ram')} last night. Insurance adjusters are having a very good morning.`);
+  }
+  if (f.witnesses > 0 && lines.length < 4) {
+    lines.push(f.witnesses === 1 ? 'One witness came forward overnight. Police thank them for their call.' : `${f.witnesses} witnesses came forward overnight. Police thank them for their calls.`);
+  }
+  return lines.slice(0, 4);
+}
+
+function closing(f: BroadcastFacts): string {
+  if (f.ending === 'repaid') return 'And a final note: word on the water is that a certain debt on Brine Key has been settled in full. The station is quiet. The night is free.';
+  if (f.ending === 'failed') return 'And a final note: the people Rosa owed came collecting this morning. KBRN 66.6 has gone silent. That is the news.';
+  return 'That is the Dawn News. Get some sleep, Brine Key. The sun is up, and so are the police.';
+}
+
+export function fallbackDawnNews(f: BroadcastFacts): BroadcastLine[] {
+  const salt = f.night * 7 + f.witnesses + f.counts['vehicle-taken'] * 3;
+  const story = storyLines(f, salt);
+  const quiet = story.length === 0;
+  return [
+    { speaker: 'anchor', text: `Good morning, Brine Key. This is the Dawn News for the morning after Night ${f.night}.` },
+    ...(quiet
+      ? [{ speaker: 'anchor' as const, text: pick(['A quiet night on the island. Police logs are thin and the gulls have the beaches to themselves.', 'Nothing much to report. Brine Key slept, mostly. We are as surprised as you are.'], salt) }]
+      : story.map((text, i) => ({ speaker: i % 2 === 0 ? ('reporter' as const) : ('anchor' as const), text }))),
+    { speaker: 'anchor', text: closing(f) },
+  ];
+}

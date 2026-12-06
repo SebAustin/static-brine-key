@@ -24,6 +24,7 @@
   "packageManager": "pnpm@9.15.9",
   "dependencies": {
     "@dimforge/rapier3d-deterministic-compat": "^0.21.0",
+    "ai": "7.1.1",
     "three": "^0.187.0"
   },
   "devDependencies": {
