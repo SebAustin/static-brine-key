@@ -48,7 +48,7 @@
       <p id="prompt" data-hud="prompt" aria-live="polite" hidden></p>
       <aside id="undertow" aria-label="The Undertow" hidden>
         <p class="station">The Undertow · KBRN 66.6 <span class="badge" data-undertow="live"></span></p>
-        <p class="line" data-undertow="line" hidden><b>Dex Marlow</b> <span data-undertow="text"></span></p>
+        <p class="line" data-undertow="line" hidden><b data-undertow="speaker">Dex Marlow</b> <span data-undertow="text"></span></p>
         <p class="playing" data-undertow="playing" hidden></p>
       </aside>
       <!-- Always in the page, so screen readers announce each line as it is written. -->
@@ -68,6 +68,17 @@
           <div class="toggles" role="group" aria-label="The Undertow">
             <button type="button" class="toggle" data-title="broadcasts" aria-pressed="true">Broadcasts</button>
             <button type="button" class="toggle" data-title="music" aria-pressed="true">Music</button>
+          </div>
+        </div>
+      </section>
+      <section id="intro" class="screen" role="dialog" aria-modal="true" aria-labelledby="intro-heading" aria-describedby="intro-lines" hidden>
+        <div class="card news">
+          <p class="kicker">Brine Key · KBRN 66.6</p>
+          <h2 id="intro-heading">Five Nights</h2>
+          <ol id="intro-lines" class="lines" data-intro="lines" aria-live="polite"></ol>
+          <div class="actions">
+            <button type="button" data-intro="next">Next</button>
+            <button type="button" class="quiet" data-intro="skip">Skip</button>
           </div>
         </div>
       </section>

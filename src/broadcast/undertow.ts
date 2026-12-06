@@ -62,6 +62,8 @@ export interface UndertowOptions {
   readonly request: (request: BroadcastRequest) => Promise<BroadcastResponse>;
   /** Money and The Debt as they stand, for the facts. */
   readonly context: () => { readonly debt: number; readonly moneyEarned: number };
+  /** Every milestone, aired or not (Rosa reacts to all of them; Dex only when paced). */
+  readonly onMilestone?: (trigger: UndertowTrigger) => void;
   /** A segment is about to air: play the station sting while it is fetched. */
   readonly onBreakIn?: (trigger: UndertowTrigger) => void;
   /** Put a segment on air (subtitles, ducking the music). */
@@ -118,6 +120,7 @@ export function createUndertow(options: UndertowOptions): Undertow {
       if (fresh.length > 0) log = [...log, ...fresh];
       const seen = milestone(fresh, heat, pacing.chasing);
       pacing = { ...pacing, chasing: seen.chasing };
+      if (seen.trigger) options.onMilestone?.(seen.trigger);
       consider(tick, seen.trigger);
     },
     cue(tick, trigger) {

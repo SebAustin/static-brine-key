@@ -1,5 +1,5 @@
 import { fallbackDawnNews, fallbackUndertow } from './fallback.js';
-import { checkLines, factsFor, MAX_LINES, MIN_LINES, type BroadcastFacts, type BroadcastResponse, type FallbackReason } from './lines.js';
+import { checkLines, factsFor, MAX_LINES, MIN_LINES, type BroadcastFacts, type BroadcastResponse, type FallbackReason, type Speaker } from './lines.js';
 import type { BroadcastKind } from './request.js';
 import { parseBroadcastRequest } from './request.js';
 
@@ -45,6 +45,8 @@ export interface HandlerOptions {
   readonly timeoutMs: number;
   /** Decide whether a model failure was the spending cap (so the response says so). */
   readonly isCapError?: (error: unknown) => boolean;
+  /** Sign each line for the speech endpoint (server only; absent offline). */
+  readonly sign?: (speaker: Speaker, text: string) => Promise<{ readonly sig: string; readonly exp: number }>;
 }
 
 export interface HandlerResult {
@@ -64,6 +66,15 @@ function parseJson(text: string): unknown {
 }
 
 export async function handleBroadcast(raw: unknown, options: HandlerOptions): Promise<HandlerResult> {
+  const result = await respond(raw, options);
+  const { sign } = options;
+  if (!sign || !('lines' in result.body)) return result;
+  // Every line that airs, live or pre-written, may be voiced: sign them all.
+  const lines = await Promise.all(result.body.lines.map(async (line) => ({ ...line, ...(await sign(line.speaker, line.text)) })));
+  return { ...result, body: { ...result.body, lines } };
+}
+
+async function respond(raw: unknown, options: HandlerOptions): Promise<HandlerResult> {
   const parsed = parseBroadcastRequest(raw);
   if (!parsed.ok) return { status: 400, body: { error: parsed.error } };
   const facts = factsFor(parsed.request);

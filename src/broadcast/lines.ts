@@ -1,12 +1,16 @@
 import type { BroadcastKind, BroadcastRequest, UndertowTrigger, WireIncident } from './request.js';
 
-/** Who reads a line: the Dawn News anchor or reporter, or Dex Marlow on The Undertow. */
-export const SPEAKERS = ['anchor', 'reporter', 'dex'] as const;
+/** Who reads a line: the Dawn News anchor or reporter, Dex Marlow on The Undertow, or Rosa herself. */
+export const SPEAKERS = ['anchor', 'reporter', 'dex', 'rosa'] as const;
 export type Speaker = (typeof SPEAKERS)[number];
 
 export interface BroadcastLine {
   readonly speaker: Speaker;
   readonly text: string;
+  /** The server's signature: proof the speech endpoint may voice this line (absent offline). */
+  readonly sig?: string;
+  /** When the signature expires (seconds since the epoch). */
+  readonly exp?: number;
 }
 
 /** Why a Broadcast is pre-written rather than live. */

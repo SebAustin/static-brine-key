@@ -29,3 +29,21 @@ so it is the same every time it plays.
 
 The station sting (tuning static and a two-note chime) is synthesised in `music.ts` with the same
 licence.
+
+## Voice clips
+
+The 32 fixed lines in [`src/voice/script.ts`](src/voice/script.ts), recorded by `pnpm voice:record` ([`scripts/record-clips.ts`](scripts/record-clips.ts)) into `public/voice/<key>.mp3`. The key is a hash of the speaker and the text, and [`public/voice/manifest.json`](public/voice/manifest.json) lists each clip's speaker and exact text. The prompt for each clip is its line of text, exactly as listed there.
+
+- **Lines:**
+  - Rosa: the 5-line story intro, the 5-line control primer and 8 reactions.
+  - The anchor: Dawn News greetings for Nights 1–5, the 3 closings and the 2 quiet-Night lines.
+  - Dex: his 3 sign-offs and his quiet line.
+- **Tool:** Vercel AI Gateway, model `elevenlabs/eleven-flash-v2.5`.
+- **Voices:** ElevenLabs preset voices: Brian (Dex), Matilda (the anchor), Liam (the reporter) and Laura (Rosa).
+- **Plan:** the Vercel AI Gateway free tier, on the project's team.
+- **Date:** 2026-12-06.
+- **Licence:** ElevenLabs output, under ElevenLabs' and Vercel AI Gateway's terms of service.
+
+Two clips were transcribed back (`elevenlabs/scribe-v2`) to check they say their lines.
+
+The same voices speak live Broadcast lines through `/api/speech` (see the README). Those are generated on demand and cached, not shipped.

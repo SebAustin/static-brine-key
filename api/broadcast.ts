@@ -1,6 +1,9 @@
 import { generateText } from 'ai';
 import { handleBroadcast, type Generate } from '../src/broadcast/handler.js';
+import type { Speaker } from '../src/broadcast/lines.js';
+import { isCapError } from '../src/broadcast/errors.js';
 import { parseBroadcastRequest } from '../src/broadcast/request.js';
+import { expiryFor, signLine } from '../src/broadcast/signing.js';
 
 /**
  * POST /api/broadcast: the Broadcast endpoint (ADR-0002, ADR-0003, ADR-0006).
@@ -49,12 +52,6 @@ const generate: Generate = async ({ system, prompt, signal }) => {
   return text;
 };
 
-/** A spending-cap refusal from the Gateway: out of credit, over budget, or payment required. */
-function isCapError(error: unknown): boolean {
-  const status = (error as { statusCode?: number })?.statusCode;
-  const message = error instanceof Error ? error.message : String(error);
-  return status === 402 || /insufficient|budget|credit|quota|payment/i.test(message);
-}
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -74,7 +71,12 @@ export async function POST(request: Request): Promise<Response> {
   const ip = request.headers.get('x-real-ip') ?? request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown';
   const aiOn = process.env.BROADCAST_AI !== 'off';
   const busy = aiOn && !allowed(ip, Date.now());
-  const result = await handleBroadcast(body, { generate: aiOn && !busy ? generate : null, timeoutMs: TIMEOUT_MS, isCapError });
+  // With a signing key, every line comes back signed so the speech endpoint may voice it; a caller
+  // over its limit gets unsigned lines, so signatures can't be collected for free.
+  const secret = process.env.BROADCAST_SIGNING_KEY;
+  const exp = expiryFor(Date.now());
+  const sign = secret && !busy ? async (speaker: Speaker, line: string) => ({ sig: await signLine(secret, speaker, line, exp), exp }) : undefined;
+  const result = await handleBroadcast(body, { generate: aiOn && !busy ? generate : null, timeoutMs: TIMEOUT_MS, isCapError, ...(sign ? { sign } : {}) });
   if (busy && result.status === 200 && 'lines' in result.body) return json(200, { ...result.body, reason: 'busy' });
   if (result.status === 200 && 'live' in result.body && !result.body.live && result.body.reason !== 'disabled') {
     // Logged server side only (never to the client): why the fallback aired.

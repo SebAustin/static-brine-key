@@ -27,6 +27,7 @@ test('a new game starts from the title, ends at dawn with a summary, saves and c
   await expect(page.locator('[data-title="save"]')).toHaveText('No saved game.');
   await expect(page.locator('[data-title="continue"]')).toBeHidden();
   await page.locator('[data-title="new"]').click();
+  await page.locator('[data-intro="skip"]').click();
 
   await expect(page.locator('#title')).toBeHidden();
   await expect(page.locator('[data-hud="night"]')).toHaveText('Night 1');
@@ -113,6 +114,7 @@ test('with ?ai=off the Dawn News never calls the endpoint and airs the pre-writt
   page.on('request', (request) => request.url().includes('/api/') && calls.push(request.url()));
   await page.goto('/?ai=off');
   await page.locator('[data-title="new"]').click();
+  await page.locator('[data-intro="skip"]').click();
   await page.waitForFunction(() => (window.__static?.snapshot().tick ?? 0) > 10);
   await page.evaluate(() => window.__static?.dawn());
   await expect(page.locator('#news')).toBeVisible({ timeout: 15_000 });

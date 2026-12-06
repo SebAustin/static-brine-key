@@ -84,7 +84,7 @@ export async function requestBroadcast(raw: BroadcastRequest, options: ClientOpt
       Array.isArray(body.lines) &&
       body.lines.length >= shape.min &&
       body.lines.length <= shape.max &&
-      body.lines.every((l) => typeof l?.text === 'string' && (shape.speakers as readonly unknown[]).includes(l.speaker));
+      body.lines.every((l) => typeof l?.text === 'string' && (shape.speakers as readonly unknown[]).includes(l.speaker) && (l.sig === undefined || typeof l.sig === 'string') && (l.exp === undefined || Number.isInteger(l.exp)));
     return valid ? { lines: body.lines!, live: body.live === true, ...(body.reason ? { reason: body.reason } : {}) } : localBroadcast(request, 'offline');
   } catch {
     return localBroadcast(request, 'offline');

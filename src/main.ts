@@ -3,8 +3,11 @@ import { advanceClock } from './app/fixed-step';
 import { clearSave, loadSave, storeSave } from './app/save-store';
 import { loadSettings, storeSettings, withUrlOverrides, type Settings } from './app/settings';
 import { tuneIn } from './app/station';
+import { createVoice } from './audio/voice';
+import { lineItem, narrate } from './ui/narration';
+import { INTRO } from './voice/script';
 import { requestBroadcast, toWire } from './broadcast/client';
-import type { BroadcastLine, BroadcastResponse } from './broadcast/lines';
+import type { BroadcastResponse } from './broadcast/lines';
 import type { UndertowTrigger, WireIncident } from './broadcast/request';
 import { combineInputs, readConnectedGamepads } from './input/gamepad';
 import { createKeyboardInput } from './input/keyboard';
@@ -76,20 +79,17 @@ let settings: Settings = withUrlOverrides(loadSettings(localStorage), window.loc
 /** `?ai=off`: never call the Broadcast endpoint (pre-written lines only), for tests and offline play. */
 const aiDisabled = new URLSearchParams(window.location.search).get('ai') === 'off';
 
-function lineItem(line: BroadcastLine): HTMLLIElement {
-  const li = document.createElement('li');
-  const who = document.createElement('span');
-  who.className = 'speaker';
-  who.textContent = line.speaker === 'anchor' ? 'Anchor' : 'Reporter';
-  const text = document.createElement('span');
-  text.textContent = line.text;
-  li.append(who, text);
-  return li;
-}
 
-/** How often the next Dawn News line comes in on its own. */
-const NEWS_LINE_MS = 3500;
-const CONTINUE_GRACE_MS = 600;
+/** One voice for the page: the Dawn News, the intro, and the station during a Night. */
+const voice = createVoice();
+// Browsers allow audio only after the player does something: unlock the voice on the first press.
+const unlockVoice = (): void => {
+  voice.start();
+  window.removeEventListener('keydown', unlockVoice);
+  window.removeEventListener('pointerdown', unlockVoice);
+};
+window.addEventListener('keydown', unlockVoice);
+window.addEventListener('pointerdown', unlockVoice);
 
 /**
  * Open the Dawn News screen at once ("Tuning in"), so dawn never looks like a hang, and return the
@@ -113,32 +113,22 @@ function openNews(night: number): (news: BroadcastResponse, done: () => void) =>
   return (news, done) => {
     badge.textContent = news.live ? 'Live' : 'Pre-written';
     badge.dataset.live = String(news.live);
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let shown = 0;
-    // A press meant for "Next" that lands just as the last line appears must not skip the
-    // summary in: Continue only takes effect once it has been on screen for a moment.
-    let continueFrom = Infinity;
-    const reveal = () => {
-      if (shown < news.lines.length) list.append(lineItem(news.lines[shown++]!));
-      const finished = shown >= news.lines.length;
-      next.textContent = finished ? 'Continue' : 'Next';
-      if (finished && continueFrom === Infinity) continueFrom = performance.now() + CONTINUE_GRACE_MS;
-    };
-    // Lines come in on their own every few seconds; Next hurries them along. The screen is already
-    // showing, so its live region announces each line as it is added.
-    const timer = window.setInterval(() => (shown < news.lines.length ? reveal() : window.clearInterval(timer)), NEWS_LINE_MS);
-    if (reduced) while (shown < news.lines.length) reveal();
-    else reveal();
-    next.onclick = () => {
-      if (shown < news.lines.length) return reveal();
-      if (performance.now() < continueFrom) return;
-      window.clearInterval(timer);
-      screen.hidden = true;
-      done();
-    };
-    next.disabled = false;
-    next.focus();
+    narrate({ screen, list, next, lines: news.lines, voice, done });
   };
+}
+
+/** The story intro before the first Night: Rosa, The Debt and The Undertow. Skippable. */
+function playIntro(done: () => void): void {
+  voice.start();
+  narrate({
+    screen: element('#intro'),
+    list: element('[data-intro="lines"]'),
+    next: element<HTMLButtonElement>('[data-intro="next"]'),
+    skip: element<HTMLButtonElement>('[data-intro="skip"]'),
+    lines: INTRO,
+    voice,
+    done,
+  });
 }
 
 /** The Dawn News request for a Night that just ended. */
@@ -166,7 +156,11 @@ function showEnding(save: Save): void {
   bulletin.replaceChildren();
   // Its closing line is the one written for the ending (the rest would recap an empty Night).
   void requestBroadcast(newsRequest(save.night - 1, save, [], 0, save.ending), { disabled: aiDisabled })
-    .then((news) => bulletin.replaceChildren(...news.lines.slice(-1).map(lineItem)))
+    .then((news) => {
+      const closing = news.lines.slice(-1);
+      bulletin.replaceChildren(...closing.map(lineItem));
+      if (closing[0]) void voice.speak(closing[0]);
+    })
     .catch(() => bulletin.replaceChildren());
   const repaid = save.ending === 'repaid';
   element('[data-ending="kicker"]').textContent = repaid ? 'The Debt' : `Dawn after Night ${save.night - 1}`;
@@ -177,6 +171,7 @@ function showEnding(save: Save): void {
   const go = element<HTMLButtonElement>('[data-ending="go"]');
   go.textContent = repaid ? 'Play a Free Night' : 'Start over';
   go.onclick = () => {
+    voice.stop();
     if (!repaid) clearSave(localStorage);
     nextNight();
   };
@@ -278,6 +273,8 @@ async function playNight({ save, seed, spawn, persist }: NightOptions): Promise<
     night: save.night,
     settings,
     aiDisabled,
+    voice,
+    primer: save.night === 1 && persist,
     context: () => ({ debt: save.debt, moneyEarned: sim.snapshot().stats.moneyEarned }),
   });
   const hud = createHud(document.body);
@@ -413,7 +410,9 @@ function showTitle(stored: Save | null, start: (save: Save) => void): void {
     clearSave(localStorage);
     const save = newSave();
     storeSave(localStorage, save);
-    begin(save);
+    // A new story opens with Rosa's intro (skippable), then Night 1.
+    screen.hidden = true;
+    playIntro(() => start(save));
   };
   reset.onclick = () => {
     // Two presses: a reset cannot be undone.

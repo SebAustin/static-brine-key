@@ -49,10 +49,27 @@ function storyLines(f: BroadcastFacts, salt: number): string[] {
   return lines.slice(0, 4);
 }
 
+/**
+ * The fixed lines (no Incident details in them), exported so each has a pre-recorded clip
+ * (`scripts/record-clips.ts`): the game is fully voiced even without live speech.
+ */
+export const DAWN_CLOSINGS = {
+  repaid: 'And a final note: word on the water is that a certain debt on Brine Key has been settled in full. The station is quiet. The night is free.',
+  failed: 'And a final note: the people Rosa owed came collecting this morning. KBRN 66.6 has gone silent. That is the news.',
+  ongoing: 'That is the Dawn News. Get some sleep, Brine Key. The sun is up, and so are the police.',
+} as const;
+
+export const QUIET_NIGHT = [
+  'A quiet night on the island. Police logs are thin and the gulls have the beaches to themselves.',
+  'Nothing much to report. Brine Key slept, mostly. We are as surprised as you are.',
+] as const;
+
+export const dawnGreeting = (night: number): string => `Good morning, Brine Key. This is the Dawn News for the morning after Night ${night}.`;
+
+export const DEX_QUIET = 'Quiet out there tonight. Too quiet. I do not trust it.';
+
 function closing(f: BroadcastFacts): string {
-  if (f.ending === 'repaid') return 'And a final note: word on the water is that a certain debt on Brine Key has been settled in full. The station is quiet. The night is free.';
-  if (f.ending === 'failed') return 'And a final note: the people Rosa owed came collecting this morning. KBRN 66.6 has gone silent. That is the news.';
-  return 'That is the Dawn News. Get some sleep, Brine Key. The sun is up, and so are the police.';
+  return DAWN_CLOSINGS[f.ending ?? 'ongoing'];
 }
 
 export function fallbackDawnNews(f: BroadcastFacts): BroadcastLine[] {
@@ -60,16 +77,16 @@ export function fallbackDawnNews(f: BroadcastFacts): BroadcastLine[] {
   const story = storyLines(f, salt);
   const quiet = story.length === 0;
   return [
-    { speaker: 'anchor', text: `Good morning, Brine Key. This is the Dawn News for the morning after Night ${f.night}.` },
+    { speaker: 'anchor', text: dawnGreeting(f.night) },
     ...(quiet
-      ? [{ speaker: 'anchor' as const, text: pick(['A quiet night on the island. Police logs are thin and the gulls have the beaches to themselves.', 'Nothing much to report. Brine Key slept, mostly. We are as surprised as you are.'], salt) }]
+      ? [{ speaker: 'anchor' as const, text: pick(QUIET_NIGHT, salt) }]
       : story.map((text, i) => ({ speaker: i % 2 === 0 ? ('reporter' as const) : ('anchor' as const), text }))),
     { speaker: 'anchor', text: closing(f) },
   ];
 }
 
 /** Dex signs off and hands back to the music. */
-const SIGN_OFFS = [
+export const SIGN_OFFS = [
   'This is Dex Marlow on The Undertow. Back to the music.',
   'KBRN 66.6, The Undertow. Keep it locked, and keep your head down.',
   'That is all from me for now. Here is something to drive to.',
@@ -115,7 +132,7 @@ export function fallbackUndertow(f: BroadcastFacts): BroadcastLine[] {
           `Scanner says the chase ${inPlace} is over, and nobody got caught. ${car[0]!.toUpperCase()}${car.slice(1)}, vanished. I love this island.`,
         ], salt);
       default:
-        return 'Quiet out there tonight. Too quiet. I do not trust it.';
+        return DEX_QUIET;
     }
   })();
   return [said(story), said(pick(SIGN_OFFS, salt))];
