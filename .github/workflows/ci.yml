@@ -25,6 +25,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test:coverage
+      # Bots play a short campaign headlessly and print run statistics (the invariant checks also run in test:coverage).
+      - run: pnpm bots --campaigns 1 --night-seconds 150
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e

@@ -178,6 +178,8 @@ export function driveVehicle(
   dt: number,
 ): number {
   const { spec, controller } = vehicle;
+  // Rapier puts a body at rest to sleep, and wheel forces alone do not wake it: a driver's pedals must.
+  if ((input.throttle > 0 || input.brake > 0) && vehicle.body.isSleeping()) vehicle.body.wakeUp();
   const speed = forwardSpeed(vehicle);
   const power = damage >= 1 ? 0 : 1 - DAMAGED_ENGINE_LOSS * damage;
 

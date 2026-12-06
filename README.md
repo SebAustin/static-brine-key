@@ -6,7 +6,7 @@ Static is a stylised low-poly 3D browser game built for the [Ultimate AI Game Ha
 
 **▶ Play: https://static-brine-key.vercel.app** (desktop browser)
 
-> **Status:** early build (ticket 12). Rosa drives, gets out on foot, and takes parked cars or carjacks stopped traffic on a grey-box Brine Key, where traffic and pedestrians fill the streets around her. Anyone who sees a crime becomes a Witness and files a Report describing her car and clothes, sometimes wrongly. Police hunt that description: Heat rises, cruisers search and chase, and a box-in means an arrest and a fine. Respray shops and wardrobe stashes change her paint or clothes, so the Reports go stale and the trail goes cold. Green beams mark **Jobs**. In a **Getaway** she picks up a crew, shakes off the police their alarm brings, and reaches a drop-off. In a **Snatch** she steals a marked car, ideally unseen, and delivers it. In a **Tail** she follows a car to wherever it is going without being spotted. All three pay a clean-work bonus. Play runs over five 25-minute **Nights** to repay **The Debt** ($6,000). The island opens up as the Nights go on. Progress saves in the browser, and the story has two endings, followed by Free Nights.
+> **Status:** early build (ticket 13). Rosa drives, gets out on foot, and takes parked cars or carjacks stopped traffic on a grey-box Brine Key, where traffic and pedestrians fill the streets around her. Anyone who sees a crime becomes a Witness and files a Report describing her car and clothes, sometimes wrongly. Police hunt that description: Heat rises, cruisers search and chase, and a box-in means an arrest and a fine. Respray shops and wardrobe stashes change her paint or clothes, so the Reports go stale and the trail goes cold. Green beams mark **Jobs**. In a **Getaway** she picks up a crew, shakes off the police their alarm brings, and reaches a drop-off. In a **Snatch** she steals a marked car, ideally unseen, and delivers it. In a **Tail** she follows a car to wherever it is going without being spotted. All three pay a clean-work bonus. Play runs over five 25-minute **Nights** to repay **The Debt** ($6,000). The island opens up as the Nights go on. Progress saves in the browser, and the story has two endings, followed by Free Nights.
 
 | Action | Keyboard | Gamepad |
 |---|---|---|
@@ -84,13 +84,42 @@ Everything the game does goes through the **simulation facade**: start a Night f
 
 Design docs: [glossary](GLOSSARY.md) · [decision records](docs/adr/) · [spec and tickets](.scratch/static/).
 
+## Bot test runs
+
+Scripted bots (`src/bots/`) play whole campaigns headlessly through the simulation facade, using the same inputs as a player. They find routes over the Night's road network, take whatever Jobs are offered and follow each objective: picking up crews, stealing marked cars, tailing, respraying when hot, bailing out of wrecks. Now and then they do something careless on purpose. Every tick is checked against invariants:
+
+- every Night reaches dawn and ends with a valid save
+- every Job that starts also ends
+- Heat reaches zero once she has been out of sight long enough
+- money never goes negative
+- nothing leaves the island or becomes NaN
+- no softlock
+- the right ending follows what was repaid
+
+A failure prints its seed, Night and tick, plus a replay command (the core is deterministic).
+
+```bash
+pnpm bots                         # 10 five-Night campaigns, 10-minute Nights
+pnpm bots --campaigns 200 --first 1   # a long batch; start several with different --first to use more cores
+pnpm bots --first 8 --campaigns 1     # replay one campaign
+```
+
+CI runs a short batch on every push, as Vitest tests plus a `pnpm bots --campaigns 1` stats step.
+
+A 12-campaign batch (60 Nights, 600 game minutes, about 1,550 ticks/s per core) held every invariant. The bots started 122 Jobs: 9 completed, 90 arrests, 674 Reports filed, average Heat 10.9 of 100. They are rough players by design.
+
+On the way, the bots found two real bugs, now fixed and covered by tests:
+
+- A car at rest that fell asleep in the physics engine never woke for its driver, so she could be stuck in a working car.
+- Police units wedged out of her sight held their posts for ever, so a chase could never end. Units that make no progress out of sight are now stood down and replaced.
+
 ## How AI is used
 
 This table grows as the build progresses. The hackathon requires it.
 
 | Tool / model | What it did |
 |---|---|
-| Claude Code (Claude Opus 5.5) | Design interview, glossary, ADRs, spec and tickets. Wrote the simulation core, renderer, tests and CI (ticket 01), the arcade vehicle model, gamepad input and chase camera (ticket 02), the Brine Key generator, island renderer and maps (ticket 03), on-foot play, vehicle types, damage and parking (ticket 04), the road graph, traffic AI and pedestrians (ticket 05), Witnesses, Reports and ramming (ticket 06), Heat, police AI and arrests (ticket 07), respray shops, wardrobe stashes and stale Reports (ticket 08), the Job framework and Getaway (ticket 09), the Snatch (ticket 10), the Tail (ticket 11), and Nights, The Debt, unlocks, saves and endings (ticket 12). Tuned handling against a scripted handling report |
+| Claude Code (Claude Opus 5.5) | Design interview, glossary, ADRs, spec and tickets. Wrote the simulation core, renderer, tests and CI (ticket 01), the arcade vehicle model, gamepad input and chase camera (ticket 02), the Brine Key generator, island renderer and maps (ticket 03), on-foot play, vehicle types, damage and parking (ticket 04), the road graph, traffic AI and pedestrians (ticket 05), Witnesses, Reports and ramming (ticket 06), Heat, police AI and arrests (ticket 07), respray shops, wardrobe stashes and stale Reports (ticket 08), the Job framework and Getaway (ticket 09), the Snatch (ticket 10), the Tail (ticket 11), Nights, The Debt, unlocks, saves and endings (ticket 12), and the bot test runs that found and fixed two game bugs (ticket 13). Tuned handling against a scripted handling report |
 
 ## Licence
 

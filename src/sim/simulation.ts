@@ -65,6 +65,8 @@ export interface Snapshot {
   readonly nightsLeft: number;
   /** True once The Debt is repaid: an endless Free Night with no deadline. */
   readonly freeNight: boolean;
+  /** The last tick a sighting, crime or alarm restarted the Heat cool-down (for checks and tools). */
+  readonly heatAlertTick: number;
   /** True from dawn on: the Night is over and should be ended (`endNight`). */
   readonly dawn: boolean;
   /** Districts barricaded tonight. */
@@ -101,6 +103,8 @@ export interface SimulationOptions {
   readonly population?: PopulationOptions;
   /** Fixed Job sites instead of seeded offers. Mainly for tests. */
   readonly jobs?: readonly JobSite[];
+  /** A shorter Night, in seconds, for bot runs (the game always uses NIGHT_SECONDS). */
+  readonly nightSeconds?: number;
 }
 
 /**
@@ -173,6 +177,7 @@ function toSnapshot(world: WorldState, save: Save, layout: WorldLayout): Snapsho
     debt: save.debt,
     nightsLeft: nightsLeft(save),
     freeNight: isFreeNight(save),
+    heatAlertTick: world.law.lastAlertTick,
     dawn: nightProgress(world) >= 1,
     closedDistricts: layout.closedDistricts ?? [],
     stats: {
@@ -185,10 +190,13 @@ function toSnapshot(world: WorldState, save: Save, layout: WorldLayout): Snapsho
   });
 }
 
-export function createSimulation({ seed, save, layout, spawn, startingVehicle, population, jobs }: SimulationOptions): Simulation {
+export function createSimulation({ seed, save, layout, spawn, startingVehicle, population, jobs, nightSeconds }: SimulationOptions): Simulation {
   assertPhysicsLoaded();
   if (!Number.isFinite(seed)) throw new Error(`Invalid seed: ${String(seed)}`);
   assertValidSave(save);
+  if (nightSeconds !== undefined && !(nightSeconds > 0 && Number.isFinite(nightSeconds))) {
+    throw new Error(`Invalid nightSeconds: ${String(nightSeconds)}`);
+  }
   // Defensive copy: the caller may mutate their object after handing it over.
   const startingSave: Save = Object.freeze({ ...save });
 
@@ -203,6 +211,7 @@ export function createSimulation({ seed, save, layout, spawn, startingVehicle, p
     ...(startingVehicle ? { startingVehicle } : {}),
     ...(population ? { population } : {}),
     ...(jobs ? { jobs } : {}),
+    ...(nightSeconds ? { nightSeconds } : {}),
   });
   const scene = created.scene;
   let world = created.state;

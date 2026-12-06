@@ -91,3 +91,7 @@ export {
   type JobSite,
   type JobView,
 } from './jobs';
+export { distancesTo, nearestNode } from './police';
+export { roadGraphFor, type RoadEdge, type RoadGraph, type RoadNode } from './road-graph';
+export { drivableRoads } from './layout';
+export { nextRandom, seedRng } from './rng';

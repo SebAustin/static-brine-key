@@ -15,7 +15,8 @@
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "check": "pnpm typecheck && pnpm test && pnpm build && pnpm test:e2e",
-    "handling": "tsx scripts/handling-report.ts"
+    "handling": "tsx scripts/handling-report.ts",
+    "bots": "tsx scripts/bots.ts"
   },
   "engines": {
     "node": ">=22"

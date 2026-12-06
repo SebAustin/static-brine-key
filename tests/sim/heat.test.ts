@@ -189,6 +189,23 @@ describe('police', () => {
   });
 });
 
+describe('police upkeep', () => {
+  it('stands down a unit wedged out of her sight, so a chase can always end', () => {
+    // Found by a bot run: units stuck far away held their posts for minutes. Here a unit is penned in
+    // by walls 150 m up the street, where it can never move, while she waits at the far end.
+    const pen = (x: number, z: number, hx: number, hz: number) => ({ kind: 'wall' as const, centre: { x, y: 1.5, z }, halfExtents: { x: hx, y: 1.5, z: hz }, yaw: 0 });
+    const sim = newSim({
+      layout: street([pen(3, 143, 4, 0.5), pen(3, 157, 4, 0.5), pen(-1.5, 150, 0.5, 8), pen(7.5, 150, 0.5, 8)]),
+      spawn: { position: { x: -3, z: 0 }, heading: NORTH },
+      population: { police: [{ position: { x: 3, z: 150 }, heading: SOUTH }] },
+    });
+    hold(sim, NEUTRAL_INPUT, SECOND);
+    const penned = sim.snapshot().police[0]!.vehicleId;
+    const later = last(hold(sim, NEUTRAL_INPUT, 40 * SECOND));
+    expect(later.vehicles.some((v) => v.id === penned)).toBe(false);
+  });
+});
+
 describe('the Heat display', () => {
   it('is exposed with a level the HUD can draw as shapes', () => {
     const sim = stealVan({ population: { pedestrians: [WITNESS] } });

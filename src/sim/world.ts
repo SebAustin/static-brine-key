@@ -53,6 +53,7 @@ import {
   edgeForSpawn,
   isStuck,
   obstacleFor,
+  PROGRESS_MIN_DISTANCE,
   PROGRESS_WINDOW_TICKS,
   speedLimit,
   type TrafficAgent,
@@ -78,6 +79,8 @@ import type { Upgrades } from './save';
 export interface WorldState {
   readonly tick: number;
   readonly night: number;
+  /** How long this Night lasts, dusk to dawn (shortened only for bot runs). */
+  readonly nightSeconds: number;
   readonly rngState: number;
   readonly protagonist: ProtagonistState;
   /** Every vehicle, in id order. Traffic comes and goes; ids are never reused. */
@@ -231,6 +234,8 @@ export interface CreateWorldOptions {
   readonly jobKinds?: readonly JobKind[];
   /** Upgrades bought for her own car. */
   readonly upgrades?: Upgrades;
+  /** Night length in seconds (default NIGHT_SECONDS). Bot runs shorten it. */
+  readonly nightSeconds?: number;
 }
 
 export function createWorld(
@@ -239,6 +244,9 @@ export function createWorld(
   layout: WorldLayout,
   options: CreateWorldOptions = {},
 ): { state: WorldState; scene: PhysicsScene } {
+  if (options.nightSeconds !== undefined && !(options.nightSeconds > 0 && Number.isFinite(options.nightSeconds))) {
+    throw new Error(`Invalid nightSeconds: ${String(options.nightSeconds)}`);
+  }
   const spawnRoll = pick(layout.spawnPoints.length > 0 ? layout.spawnPoints : [ORIGIN_SPAWN], seedRng(seed));
   const parked = dressParkingSpots(layout.parkingSpots, spawnRoll.rngState);
   let rng = parked.rngState;
@@ -305,6 +313,7 @@ export function createWorld(
     state: {
       tick: 0,
       night,
+      nightSeconds: options.nightSeconds ?? NIGHT_SECONDS,
       rngState: rng,
       protagonist,
       vehicles,
@@ -376,6 +385,9 @@ export function upgradedSpec(spec: VehicleSpec, upgrades: Upgrades | undefined):
     ...(upgrades?.armour ? { durability: spec.durability * 1.6 } : {}),
   };
 }
+
+/** A police unit that covers less than PROGRESS_MIN_DISTANCE in this long, out of her sight, is stood down. */
+const POLICE_STUCK_TICKS = 30 * 60;
 
 /** She must be this far from a Tail's car when it sets off. */
 const TAIL_START_CLEARANCE = 25;
@@ -519,7 +531,20 @@ function maintainPopulation(state: WorldState, scene: PhysicsScene): WorldState 
     }
   }
   // Police: enough units for the Heat level, spawned out of sight; extras leave once out of sight.
-  let police = state.law.police.filter((p) => vehicles.some((v) => v.id === p.vehicleId));
+  // Watchdog (found by bot runs): a unit wedged out of her sight would otherwise hold its post for
+  // ever, leaving a chase that can never end. Progress is tracked like traffic; a unit that has gone
+  // nowhere for POLICE_STUCK_TICKS while out of sight is stood down, and a fresh one dispatched.
+  const stuckUnits = new Set<number>();
+  let police = state.law.police
+    .filter((p) => vehicles.some((v) => v.id === p.vehicleId))
+    .map((p) => {
+      const car = vehicles.find((v) => v.id === p.vehicleId)!;
+      const { checkpoint } = p.lane;
+      const moved = (car.position.x - checkpoint.x) ** 2 + (car.position.z - checkpoint.z) ** 2 > PROGRESS_MIN_DISTANCE ** 2;
+      if (moved) return { ...p, lane: { ...p.lane, checkpoint: { x: car.position.x, z: car.position.z, tick: state.tick } } };
+      if (state.tick - checkpoint.tick >= POLICE_STUCK_TICKS && outOfSight(car.position)) stuckUnits.add(p.vehicleId);
+      return p;
+    });
   const wanted = policeWanted(heatLevel(state.law.heat));
   const leaving = new Set(
     police
@@ -527,7 +552,7 @@ function maintainPopulation(state: WorldState, scene: PhysicsScene): WorldState 
         const car = vehicles.find((v) => v.id === p.vehicleId)!;
         const far = farFrom(centre, car.position, POLICE_RING.despawn);
         const surplus = i >= wanted && p.mode !== 'pursue' && farFrom(centre, car.position, POLICE_RING.quietDespawn);
-        return far || surplus;
+        return far || surplus || stuckUnits.has(p.vehicleId);
       })
       .map((p) => p.vehicleId),
   );
@@ -937,5 +962,5 @@ export function elapsedSeconds(state: WorldState): number {
 
 /** 0 at dusk, 1 at dawn. */
 export function nightProgress(state: WorldState): number {
-  return Math.min(1, elapsedSeconds(state) / NIGHT_SECONDS);
+  return Math.min(1, elapsedSeconds(state) / state.nightSeconds);
 }

@@ -28,6 +28,17 @@ function withWall(half: number, wall: Pick<Obstacle, 'centre' | 'halfExtents'>) 
 }
 
 describe('arcade driving', () => {
+  it('drives off after sitting still for a long time (a resting car must wake for its driver)', () => {
+    // Found by a bot run: a car at rest falls asleep in the physics engine, and wheel forces alone
+    // never woke it, so she could sit forever in a working car.
+    const sim = newSim({ layout: withWall(200, { centre: { x: 0, y: 1, z: 25 }, halfExtents: { x: 20, y: 1, z: 0.5 } }) });
+    hold(sim, NEUTRAL_INPUT, SECOND);
+    hold(sim, { ...NEUTRAL_INPUT, throttle: 0.4 }, 6 * SECOND);
+    hold(sim, NEUTRAL_INPUT, 10 * SECOND);
+    const after = last(hold(sim, { ...NEUTRAL_INPUT, brake: 1 }, 2 * SECOND));
+    expect(driven(after).speed).toBeLessThan(-1);
+  });
+
   it('settles on its wheels and stays put without input', () => {
     const sim = newSim();
     const settled = last(hold(sim, NEUTRAL_INPUT, 2 * SECOND));
