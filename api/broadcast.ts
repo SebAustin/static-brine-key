@@ -1,6 +1,6 @@
 import { generateText } from 'ai';
-import { handleBroadcast, type Generate } from '../src/broadcast/handler';
-import { parseBroadcastRequest } from '../src/broadcast/request';
+import { handleBroadcast, type Generate } from '../src/broadcast/handler.js';
+import { parseBroadcastRequest } from '../src/broadcast/request.js';
 
 /**
  * POST /api/broadcast: the Broadcast endpoint (ADR-0002, ADR-0003, ADR-0006).

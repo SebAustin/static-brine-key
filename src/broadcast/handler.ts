@@ -1,6 +1,6 @@
-import { fallbackDawnNews } from './fallback';
-import { checkLines, factsFor, MAX_LINES, MIN_LINES, type BroadcastFacts, type BroadcastResponse, type FallbackReason } from './lines';
-import { parseBroadcastRequest } from './request';
+import { fallbackDawnNews } from './fallback.js';
+import { checkLines, factsFor, MAX_LINES, MIN_LINES, type BroadcastFacts, type BroadcastResponse, type FallbackReason } from './lines.js';
+import { parseBroadcastRequest } from './request.js';
 
 /**
  * The Broadcast endpoint's logic (the second test seam). It is independent of Vercel and of any

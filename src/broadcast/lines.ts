@@ -1,4 +1,4 @@
-import type { BroadcastRequest, WireIncident } from './request';
+import type { BroadcastRequest, WireIncident } from './request.js';
 
 /** Who reads a line: the Dawn News anchor, or the reporter out on Brine Key. */
 export const SPEAKERS = ['anchor', 'reporter'] as const;

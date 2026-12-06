@@ -1,4 +1,4 @@
-import type { BroadcastFacts, BroadcastLine } from './lines';
+import type { BroadcastFacts, BroadcastLine } from './lines.js';
 
 /**
  * Pre-written Dawn News: what airs when the model is off, slow, over its cap or rejected. Lines are

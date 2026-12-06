@@ -1,7 +1,7 @@
 import type { Incident } from '../sim';
-import { handleBroadcast } from './handler';
-import type { BroadcastResponse } from './lines';
-import { MAX_INCIDENTS, MAX_MONEY, type BroadcastRequest, type WireIncident } from './request';
+import { handleBroadcast } from './handler.js';
+import type { BroadcastResponse } from './lines.js';
+import { MAX_INCIDENTS, MAX_MONEY, type BroadcastRequest, type WireIncident } from './request.js';
 
 /** The client side of Broadcasts: shape the Night's Incidents for the endpoint, and never fail. */
 
