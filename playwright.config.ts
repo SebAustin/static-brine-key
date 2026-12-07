@@ -24,7 +24,14 @@ export default defineConfig({
       },
     },
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+    {
+      name: 'firefox',
+      use: {
+        ...devices['Desktop Firefox'],
+        // Headless Firefox on a GPU-less runner refuses WebGL: force it on (Mesa's software renderer).
+        launchOptions: { firefoxUserPrefs: { 'webgl.force-enabled': true, 'webgl.disabled': false } },
+      },
+    },
   ].filter((project) => (process.env.E2E_BROWSERS ?? 'chromium').split(',').includes(project.name)),
   // Against a deployed URL (E2E_BASE_URL) there is no local server to start.
   ...(process.env.E2E_BASE_URL
