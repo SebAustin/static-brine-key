@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { initSimulation, NEUTRAL_INPUT, openGroundLayout, type Snapshot, type WorldLayout } from '../../src/sim';
-import { disposeSims, hold, last, newSim, pressInteract, FULL_ISLAND } from './helpers';
+import { initSimulation, NEUTRAL_INPUT, openGroundLayout, type Simulation, type Snapshot, type WorldLayout } from '../../src/sim';
+import { disposeSims, hold, inputToward, last, newSim, pressInteract, FULL_ISLAND } from './helpers';
 import { follow, NORTH, SECOND, street, TAIL, tailStreet } from './scenarios';
 
 beforeAll(async () => {
@@ -161,5 +161,44 @@ describe('a Tail on Brine Key', () => {
     const driven = points.slice(1).reduce((n, p, i) => n + Math.hypot(p.x - points[i]!.x, p.z - points[i]!.z), 0);
     expect(driven).toBeGreaterThan(150);
     expect(toGoal(start) - toGoal(end)).toBeGreaterThan(0.6 * driven);
+  });
+});
+
+describe('a Job car placed on the tick she presses interact', () => {
+  /** A Tail whose car starts 20 m up the street, inside her 25 m clearance: accepted, she gets out on foot. */
+  const waitingTail = () => {
+    const sim = newSim({
+      layout: street(),
+      spawn: { position: { x: -3, z: 0 }, heading: NORTH },
+      population: { ambient: false },
+      jobs: [{ ...TAIL, target: { ...TAIL.target, position: { x: -3, z: 20 } } }],
+    });
+    hold(sim, NEUTRAL_INPUT, SECOND);
+    pressInteract(sim);
+    pressInteract(sim);
+    return sim;
+  };
+  /** Walk her south until the car is placed (or the walk ends); `pressAt` presses interact on that step. */
+  const walkAway = (sim: Simulation, pressAt = -1): number => {
+    for (let i = 0; i < 20 * SECOND; i++) {
+      sim.tick({ ...inputToward(sim.snapshot(), -3, -60), interact: i === pressAt });
+      if (sim.snapshot().job?.vehicleId != null) return i;
+    }
+    return -1;
+  };
+
+  it('is kept: the World never loses a car the Job is waiting on', () => {
+    const probe = waitingTail();
+    expect(probe.snapshot().job?.vehicleId ?? null).toBeNull();
+    expect(probe.snapshot().protagonist.mode).toBe('on-foot');
+    const placedAt = walkAway(probe);
+    expect(placedAt).toBeGreaterThan(0);
+
+    // The same walk, deterministic, with interact pressed on exactly the placement tick.
+    const sim = waitingTail();
+    const at = walkAway(sim, placedAt);
+    expect(at).toBe(placedAt);
+    const s = sim.snapshot();
+    expect(s.vehicles.some((v) => v.id === s.job!.vehicleId)).toBe(true);
   });
 });

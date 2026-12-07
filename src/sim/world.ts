@@ -596,10 +596,6 @@ export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerI
   // service falls through, so she can still get out of the car.
   const offered = state.interaction;
   const service = (offered?.kind === 'respray' || offered?.kind === 'change-clothes') && offered.available ? offered : null;
-  const served =
-    pressed && service
-      ? useService(service, state.protagonist, state.vehicles, state.law.money, activeReports(state.reports, state.tick, state.law.settledAt), state.rngState)
-      : null;
   const accepting = pressed && offered?.kind === 'accept-job' ? offered : null;
   const took = accepting
     ? acceptJob(state.jobs, accepting.jobId, { tick: state.tick, layout: scene.layout, protagonist: state.protagonist, vehicles: state.vehicles })
@@ -646,13 +642,18 @@ export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerI
     ];
     accepted = { ...accepted, jobs: withTailSetOff(accepted.jobs) };
   }
+  // Services and interact see this tick's vehicles: a Job car placed above must not be lost.
+  const served =
+    pressed && service
+      ? useService(service, state.protagonist, vehiclesNow, state.law.money, activeReports(state.reports, state.tick, state.law.settledAt), state.rngState)
+      : null;
   const still = { protagonist: state.protagonist, vehicles: vehiclesNow, foot: scene.foot, incidents: [], ejectedDriver: null };
   const acted = served
     ? { ...still, protagonist: served.protagonist, vehicles: served.vehicles }
     : accepting
       ? still
       : pressed
-        ? interact(scene.world, scene.layout, state.tick, state.protagonist, state.vehicles, scene.foot)
+        ? interact(scene.world, scene.layout, state.tick, state.protagonist, vehiclesNow, scene.foot)
         : still;
   const money = served?.money ?? state.law.money;
   scene.foot = acted.foot;
