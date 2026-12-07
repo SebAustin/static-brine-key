@@ -61,3 +61,23 @@ describe('settings', () => {
     expect(withUrlOverrides(quiet, '')).toEqual(quiet);
   });
 });
+
+describe('the quality a new player starts on', () => {
+  it('is Low without a GPU and Medium with one', async () => {
+    const { startingQuality } = await import('../../src/app/settings');
+    expect(startingQuality('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)')).toBe('low');
+    expect(startingQuality('llvmpipe (LLVM 15.0.7, 256 bits)')).toBe('low');
+    expect(startingQuality('ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Max, Unspecified Version)')).toBe('medium');
+    expect(startingQuality('')).toBe('medium');
+  });
+
+  it("knows whether the player has chosen one, so their choice is never overridden", async () => {
+    const { hasChosenQuality, SETTINGS_KEY } = await import('../../src/app/settings');
+    const storage = (value: string | null) => ({ getItem: () => value, setItem: () => undefined, removeItem: () => undefined });
+    expect(hasChosenQuality(storage(null))).toBe(false);
+    expect(hasChosenQuality(storage('{"music":false}'))).toBe(false);
+    expect(hasChosenQuality(storage('not json'))).toBe(false);
+    expect(hasChosenQuality(storage('{"quality":"high"}'))).toBe(true);
+    expect(SETTINGS_KEY).toBe('static.settings');
+  });
+});

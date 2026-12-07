@@ -15,7 +15,7 @@ import {
 } from 'three';
 import type { HeroKind, HeroSite } from './district-kit';
 import { merge, part } from './kit';
-import { toonPainted } from './toon';
+import { painted } from './surface';
 
 /**
  * One landmark per District, seen from far off so a player knows where they are: the Marina
@@ -54,7 +54,7 @@ function lighthouse(): HeroProp {
         part(cylinder, '#1d3557', { at: [0, 18.4, 0], scale: [4.4, 0.4, 4.4] }),
         part(cone, '#e63946', { at: [0, 22.2, 0], scale: [3.6, 2, 3.6] }),
       ]),
-      toonPainted(),
+      painted(),
     ),
   );
   const lanternMaterial = lamp('#ffe8a3');
@@ -124,7 +124,7 @@ function motelSign(): HeroProp {
         part(box, '#2b2d42', { at: [0, 12.2, 0], scale: [13, 0.4, 0.8] }),
         part(box, '#ff3f8e', { at: [0, 19.5, -0.25], scale: [13.4, 14.6, 0.3] }),
       ]),
-      toonPainted(),
+      painted(),
     ),
   );
   const face = signPanel(
@@ -161,7 +161,7 @@ function radioMast(): HeroProp {
         part(box, '#4a4e57', { at: [0, 0.3, 0], scale: [5, 0.6, 5] }),
         part(cylinder, '#c9d1d9', { at: [0.9, 14, 0], rotate: [0, 0, Math.PI / 2], scale: [2.2, 0.3, 2.2] }),
       ]),
-      toonPainted(),
+      painted(),
     ),
   );
   const board = signPanel(signTexture([{ text: 'KBRN 66.6', colour: '#ffe74c', size: 110 }], 512, 160), '#ffe74c', 8, 2.5);
@@ -199,7 +199,7 @@ function windPump(): HeroProp {
         // The tail vane.
         part(box, '#c9d1d9', { at: [0, height + 0.8, -2.4], scale: [0.1, 1.6, 2.4] }),
       ]),
-      toonPainted(),
+      painted(),
     ),
   );
   const fan = new Group();
@@ -208,7 +208,7 @@ function windPump(): HeroProp {
       part(box, i % 2 ? '#f1faee' : '#e63946', { at: [0, 1.4, 0], scale: [0.5, 2.6, 0.06] }).rotateZ((i / 10) * Math.PI * 2),
     ),
   );
-  fan.add(new Mesh(blades, toonPainted()));
+  fan.add(new Mesh(blades, painted()));
   fan.position.set(0, height + 0.8, 0.8);
   root.add(fan);
   return {

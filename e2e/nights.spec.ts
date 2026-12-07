@@ -47,7 +47,8 @@ test('a new game starts from the title, ends at dawn with a summary, saves and c
   await expect(page.locator('[data-summary="engine"]')).toBeDisabled();
   await page.locator('[data-summary="next"]').click();
 
-  await expect(page.locator('[data-hud="night"]')).toHaveText('Night 2');
+  // A new Night compiles its shaders again; on CI's software GPU, beside other tests, that takes a while.
+  await expect(page.locator('[data-hud="night"]')).toHaveText('Night 2', { timeout: 30_000 });
   await expect(page.locator('[data-hud="debt"]')).toHaveText('$6,000 owed · 4 Nights left');
 
   // A fresh visit offers to continue the saved game.

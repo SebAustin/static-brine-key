@@ -1,7 +1,7 @@
 import { BoxGeometry, CylinderGeometry, Group, IcosahedronGeometry, Mesh, type BufferGeometry } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { merge, part } from './kit';
-import { toonPainted } from './toon';
+import { painted } from './surface';
 
 /**
  * Brine Key's people: low-poly figures on a jointed rig (hips, shoulders, elbows, knees) animated
@@ -200,7 +200,7 @@ export interface Character {
 /** A figure in `look`, feet at the origin, facing +z. Geometry is shared between identical looks. */
 export function createCharacter(look: Look): Character {
   const key = lookKey(look);
-  const material = toonPainted();
+  const material = painted();
   const body = new Mesh(cached(`body|${key}`, () => bodyGeometry(look)), material);
   const upperArm = cached(`upper|${key}`, () => merge([part(limb, look.top, { at: [0, -ARM.upper / 2, 0], scale: [0.12, ARM.upper, 0.12] })]));
   const foreArm = cached(`fore|${key}`, () =>
@@ -277,7 +277,7 @@ export function bakedFigure(look: Look, pose: Pose, poseName: string): Mesh {
     if (!merged) throw new Error('Could not merge the figure');
     return merged;
   });
-  return new Mesh(geometry, toonPainted());
+  return new Mesh(geometry, painted());
 }
 
 /** Mid-stride, for someone too far away for their legs to be seen moving. */

@@ -65,6 +65,26 @@ export function readSettings(raw: unknown): Settings {
   };
 }
 
+/**
+ * Software rendering (no GPU: a virtual machine, a blocked driver, a CI runner) draws every pixel
+ * on the processor, so shadows and reflections cost it far more than a real GPU.
+ */
+const SOFTWARE_RENDERERS = /swiftshader|llvmpipe|softpipe|software|basic render/i;
+
+/** The quality to start on for a player who has never chosen one, given the WebGL renderer's name. */
+export function startingQuality(rendererName: string): Quality {
+  return SOFTWARE_RENDERERS.test(rendererName) ? 'low' : DEFAULT_SETTINGS.quality;
+}
+
+/** Whether the player has a stored quality choice of their own. */
+export function hasChosenQuality(storage: SaveStorage): boolean {
+  try {
+    return QUALITY_LEVELS.includes(record(JSON.parse(storage.getItem(SETTINGS_KEY) ?? '{}')).quality as Quality);
+  } catch {
+    return false;
+  }
+}
+
 /** Stored settings over the defaults; anything unreadable counts as the default. */
 export function loadSettings(storage: SaveStorage): Settings {
   try {

@@ -1,8 +1,9 @@
-import { BoxGeometry, Color, CylinderGeometry, Group, Mesh, MeshBasicMaterial, Quaternion, SphereGeometry, Vector3, type Material, type MeshToonMaterial } from 'three';
+import { BoxGeometry, Color, CylinderGeometry, Group, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, SphereGeometry, Vector3, type Material, type MeshStandardMaterial } from 'three';
 import { VEHICLE_SPECS, wheelMountPoints, type VehicleState } from '../sim';
 import type { Look } from './character-rig';
 import { merge, part } from './kit';
-import { toon, toonPainted } from './toon';
+import { poolMaterial, poolTexture } from './street-lights';
+import { painted, surface } from './surface';
 import { PAINT } from './vehicle-colours';
 import { codeBuiltModels, type Figure, type Finish, type ModelSource } from './models';
 
@@ -29,12 +30,29 @@ const SMOKE_FROM = 0.5;
 /** Head and tail lights are shared by every car, so the whole island's lights follow the Night at once. */
 // Unlit and coloured per vertex: every car's head and tail lights are one mesh, one draw call.
 const lightMaterial = new MeshBasicMaterial({ vertexColors: true });
-const glassMaterial = toon('#3d6478', { opacity: 0.7 }, true);
+// Dark and mirror-smooth: glass shows the sky and the lamps more than what is behind it.
+const glassMaterial = surface('#1c282e', { opacity: 0.72, roughness: 0.05 }, true);
+/** Clear-coated paint: glossy, with a little of metal's sheen. */
+const PAINT_FINISH = { roughness: 0.32, metalness: 0.35 } as const;
+const HEADLIGHT = new Color('#ffe6c0');
+
+/** The light a driven car throws on the road ahead: one shared shape, drawn like a street lamp's pool. */
+let beam: { geometry: PlaneGeometry; material: MeshBasicMaterial } | null = null;
+let beamGlow = 0;
+function headlightBeam(): { geometry: PlaneGeometry; material: MeshBasicMaterial } | null {
+  // Nothing to draw on without a page (unit tests build cars without one).
+  if (typeof document === 'undefined') return null;
+  beam ??= { geometry: new PlaneGeometry(7, 18).rotateX(-Math.PI / 2), material: poolMaterial(poolTexture()) };
+  beam.material.color.copy(HEADLIGHT).multiplyScalar(0.3 * beamGlow);
+  return beam;
+}
 
 /** 0 by day to 1 at night: how brightly every vehicle's lights glow. */
 export function setVehicleGlow(glow: number): void {
   // Dimmer in daylight; full brightness at night.
-  lightMaterial.color.setScalar(0.6 + glow * 0.4);
+  lightMaterial.color.setScalar(0.6 + glow * 0.9);
+  beamGlow = Math.min(1, Math.max(0, (glow - 0.15) / 0.5));
+  beam?.material.color.copy(HEADLIGHT).multiplyScalar(0.3 * beamGlow);
 }
 
 const tyreGeometry = merge([
@@ -43,7 +61,7 @@ const tyreGeometry = merge([
 ]);
 
 function createWheel(radius: number): { pivot: Group; spinner: Group } {
-  const tyre = new Mesh(tyreGeometry, toonPainted());
+  const tyre = new Mesh(tyreGeometry, painted());
   // The tyre's axle runs along x: scale its round faces (y and z) to the wheel radius.
   tyre.scale.set(1, radius, radius);
   const spinner = new Group();
@@ -54,7 +72,7 @@ function createWheel(radius: number): { pivot: Group; spinner: Group } {
 }
 
 const puffGeometry = new SphereGeometry(1, 7, 5);
-const smokeMaterial = toon('#3b3b3b', { opacity: 0.55 });
+const smokeMaterial = surface('#3b3b3b', { opacity: 0.55 });
 
 function createSmoke(): Group {
   const smoke = new Group();
@@ -70,9 +88,9 @@ function createSmoke(): Group {
 
 const barGeometry = new BoxGeometry(1, 1, 1);
 
-function createLightBar(width: number, roof: number): { bar: Group; red: MeshToonMaterial; blue: MeshToonMaterial } {
-  const red = toon('#7a1420', { glow: true, emissiveIntensity: 0 }, true);
-  const blue = toon('#14307a', { glow: true, emissiveIntensity: 0 }, true);
+function createLightBar(width: number, roof: number): { bar: Group; red: MeshStandardMaterial; blue: MeshStandardMaterial } {
+  const red = surface('#7a1420', { glow: true, emissiveIntensity: 0 }, true);
+  const blue = surface('#14307a', { glow: true, emissiveIntensity: 0 }, true);
   const bar = new Group();
   [red, blue].forEach((material, i) => {
     const lamp = new Mesh(barGeometry, material);
@@ -97,12 +115,20 @@ export function createCarModel(vehicle: Pick<VehicleState, 'type' | 'colour' | '
   const root = new Group();
   const paint = new Color(PAINT[vehicle.colour]);
   let shownColour = vehicle.colour;
-  const bodyMaterial = toon(paint, {}, true);
-  const finishes: Readonly<Record<Finish, Material>> = { paint: bodyMaterial, trim: toonPainted(), glass: glassMaterial, lights: lightMaterial };
+  const bodyMaterial = surface(paint, PAINT_FINISH, true);
+  const finishes: Readonly<Record<Finish, Material>> = { paint: bodyMaterial, trim: painted(), glass: glassMaterial, lights: lightMaterial };
   root.add(...shape.parts.map((shaped) => new Mesh(shaped.geometry, finishes[shaped.finish])));
   const smoke = createSmoke();
   smoke.position.set(0, h.y, h.z * 0.6);
   root.add(smoke);
+  const shared = headlightBeam();
+  const road = shared ? new Mesh(shared.geometry, shared.material) : null;
+  if (road) {
+    road.position.z = h.z + 9;
+    road.renderOrder = 10;
+    road.visible = false;
+    root.add(road);
+  }
   const lights = police ? createLightBar(h.x * 2, shape.roof) : null;
   if (lights) root.add(lights.bar);
 
@@ -176,6 +202,11 @@ export function createCarModel(vehicle: Pick<VehicleState, 'type' | 'colour' | '
       from.set(previous.rotation.x, previous.rotation.y, previous.rotation.z, previous.rotation.w);
       to.set(current.rotation.x, current.rotation.y, current.rotation.z, current.rotation.w);
       root.quaternion.slerpQuaternions(from, to, alpha);
+      if (road) {
+        // Only a car with someone at the wheel has its lights on; the pool lies on the ground under the nose.
+        road.visible = current.driver !== null && !current.stalled;
+        road.position.y = 0.05 - position.y;
+      }
 
       current.wheels.forEach((state, i) => {
         const wheel = wheels[i];

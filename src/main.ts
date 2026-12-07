@@ -1,7 +1,7 @@
 import './styles.css';
 import { advanceClock } from './app/fixed-step';
 import { clearSave, loadSave, storeSave } from './app/save-store';
-import { loadSettings, storeSettings, withUrlOverrides, type Settings } from './app/settings';
+import { hasChosenQuality, loadSettings, startingQuality, storeSettings, withUrlOverrides, type Settings } from './app/settings';
 import { tuneIn } from './app/station';
 import { mixer } from './audio/mixer';
 import { createVoice } from './audio/voice';
@@ -105,7 +105,22 @@ function readGrade(): { gradeAt?: number } {
  * force this visit (`settings`: Broadcasts and music overridable from the URL). Both live in
  * memory, so the game keeps every change even when the browser won't store it (private mode).
  */
+/** The name of whatever draws WebGL here ('' if it won't say), read from a throwaway context. */
+function rendererName(): string {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    const info = gl?.getExtension('WEBGL_debug_renderer_info');
+    const name = gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return name;
+  } catch {
+    return '';
+  }
+}
+
 let chosen: Settings = loadSettings(localStorage);
+// A first visit without a GPU starts on Low; the player's own choice always wins after that.
+if (!hasChosenQuality(localStorage)) chosen = { ...chosen, quality: startingQuality(rendererName()) };
 let settings: Settings = withUrlOverrides(chosen, window.location.search);
 mixer.set(settings.volume);
 

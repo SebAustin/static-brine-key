@@ -1,9 +1,9 @@
-import { Color, MeshToonMaterial } from 'three';
-import { toonRamp } from './toon';
+import { Color, MeshStandardMaterial } from 'three';
+import { MATT } from './surface';
 
 /**
  * Building walls with windows, drawn by the shader rather than modelled: a grid laid out from each
- * wall's world position, dark glass by day, and a scattering of lit windows that glow as the Night
+ * wall's world position, dark, glossy glass by day, and a scattering of lit windows that glow as the Night
  * deepens. It costs no geometry, so every building on the island gets windows for free.
  */
 export interface WindowGrid {
@@ -16,7 +16,7 @@ export interface WindowGrid {
 }
 
 export interface FacadeMaterial {
-  readonly material: MeshToonMaterial;
+  readonly material: MeshStandardMaterial;
   /** 0 by day to 1 at night. */
   setGlow(glow: number): void;
 }
@@ -25,7 +25,7 @@ export interface FacadeMaterial {
 const LIT_SHARE = 0.5;
 
 export function createFacadeMaterial(grid: WindowGrid, glowColour: string): FacadeMaterial {
-  const material = new MeshToonMaterial({ color: '#ffffff', gradientMap: toonRamp() });
+  const material = new MeshStandardMaterial({ color: '#ffffff', roughness: MATT, metalness: 0 });
   const uniforms = {
     uWindowGrid: { value: [grid.across, grid.up, grid.width, grid.height] },
     uWindowGlow: { value: new Color(glowColour) },
@@ -70,6 +70,7 @@ varying float vFacadeTop;`,
         '#include <color_fragment>',
         `#include <color_fragment>
 float facadeLit = 0.0;
+float facadeWindow = 0.0;
 if ( abs( vFacadeNormal.y ) < 0.5 ) {
   // Along the wall (perpendicular to its normal) and up it, in window cells.
   vec2 along = vec2( -vFacadeNormal.z, vFacadeNormal.x );
@@ -81,8 +82,15 @@ if ( abs( vFacadeNormal.y ) < 0.5 ) {
   window *= step( 1.4, vFacadeWorld.y ) * step( vFacadeWorld.y, vFacadeTop - 0.9 );
   float lit = step( 1.0 - uLitShare, fract( sin( dot( cell + floor( vFacadeWorld.xz / 37.0 ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ) );
   facadeLit = window * lit;
+  facadeWindow = window;
   diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.1, 0.13, 0.19 ), window );
 }`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+// Glass is smooth where the wall is matt, so windows catch the lamps and the sky.
+roughnessFactor = mix( roughnessFactor, 0.12, facadeWindow );`,
       )
       .replace(
         '#include <emissivemap_fragment>',

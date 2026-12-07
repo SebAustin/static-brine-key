@@ -16,22 +16,23 @@ import {
   Vector3,
   type BufferGeometry,
   type Material,
-  type MeshToonMaterial,
+  type MeshStandardMaterial,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { districtAt, DISTRICTS, type Obstacle, type Rect, type Road, type Service, type WorldLayout } from '../sim';
 import { createFacadeMaterial } from './facade-shader';
+import { createStreetLights } from './street-lights';
 import { createHeroProp, type HeroProp } from './hero-props';
 import { DISTRICT_STYLES, districtProps, hash01, heroSites, roadMarkings, wallColour, type Prop, type PropKind } from './district-kit';
 import type { Grade } from './palette';
-import { toon } from './toon';
+import { MATT, surface } from './surface';
 
-const SURFACE: Record<Road['surface'], string> = { asphalt: '#262a33', dirt: '#7a6148', bridge: '#5d6670' };
-const WATER_COLOUR = '#1f8a9e';
-const SEA_COLOUR = '#17667c';
-const WALL_COLOUR = '#d8d0c2';
+const SURFACE: Record<Road['surface'], string> = { asphalt: '#3a3b3f', dirt: '#6f5c47', bridge: '#63666a' };
+const WATER_COLOUR = '#44534d';
+const SEA_COLOUR = '#37443f';
+const WALL_COLOUR = '#c9c1b2';
 const SHED_COLOUR = '#8d6e52';
-const PINES = ['#2d6a4f', '#40916c', '#1b4332', '#52796f'];
+const PINES = ['#3d5a45', '#4f6b4a', '#2c4335', '#5b6b54'];
 /** Roadblocks into Districts closed tonight: hazard yellow, unmistakable. */
 const BARRIER_COLOURS = ['#ffcc00', '#1d1a20'] as const;
 /** Same colours as the map markers: amber for respray shops, violet for wardrobe stashes. */
@@ -51,9 +52,10 @@ const UP = new Vector3(0, 1, 0);
 const LAYER = { land: 0, water: 1, dirt: 2, asphalt: 3, bridge: 4, marking: 5 } as const;
 type Layer = keyof typeof LAYER;
 
-function layeredMaterial(colour: string, layer: Layer): MeshToonMaterial {
+function layeredMaterial(colour: string, layer: Layer): MeshStandardMaterial {
   const order = LAYER[layer];
-  const material = toon(colour, {}, true);
+  // Water is smooth enough to carry the sky and the lamps; the bridge deck is worn concrete.
+  const material = surface(colour, { roughness: layer === 'water' ? 0.18 : layer === 'asphalt' ? 0.82 : MATT }, true);
   material.polygonOffset = order > 0;
   material.polygonOffsetFactor = -order;
   material.polygonOffsetUnits = -order * 4;
@@ -70,8 +72,8 @@ function flat(rect: Rect, layer: Layer, colour: string): Mesh {
   return mesh;
 }
 
-const roadMaterials = new Map<Road['surface'], MeshToonMaterial>();
-function roadMaterial(surface: Road['surface']): MeshToonMaterial {
+const roadMaterials = new Map<Road['surface'], MeshStandardMaterial>();
+function roadMaterial(surface: Road['surface']): MeshStandardMaterial {
   let material = roadMaterials.get(surface);
   if (!material) {
     material = layeredMaterial(SURFACE[surface], surface);
@@ -243,7 +245,7 @@ export function createIslandView(layout: WorldLayout): IslandView {
   const kinds = [...new Set(props.map((p) => p.kind))];
   kinds.forEach((kind) => {
     const items: Prop[] = props.filter((p) => p.kind === kind);
-    propLayer.add(instanced(PROP_SHAPES[kind](), kind === 'neon' ? neonMaterial : toon('#ffffff'), items));
+    propLayer.add(instanced(PROP_SHAPES[kind](), kind === 'neon' ? neonMaterial : surface('#ffffff'), items));
   });
 
   // Pines: a trunk and two stacked cones, each tree a little different.
@@ -267,12 +269,12 @@ export function createIslandView(layout: WorldLayout): IslandView {
       };
     };
     const coneShape = new ConeGeometry(0.5, 1, 7);
-    root.add(instanced(new CylinderGeometry(0.5, 0.5, 1, 6), toon('#ffffff'), trees.map((o) => tree(o, 'trunk'))));
-    root.add(instanced(coneShape, toon('#ffffff'), trees.map((o) => tree(o, 'low'))));
-    root.add(instanced(coneShape, toon('#ffffff'), trees.map((o) => tree(o, 'high'))));
+    root.add(instanced(new CylinderGeometry(0.5, 0.5, 1, 6), surface('#ffffff'), trees.map((o) => tree(o, 'trunk'))));
+    root.add(instanced(coneShape, surface('#ffffff'), trees.map((o) => tree(o, 'low'))));
+    root.add(instanced(coneShape, surface('#ffffff'), trees.map((o) => tree(o, 'high'))));
   }
 
-  const plain = toon('#ffffff');
+  const plain = surface('#ffffff');
   const walls = byKind('wall');
   if (walls.length > 0) root.add(instanced(unitBox, plain, walls.map((o) => boxOf(o, WALL_COLOUR))));
   const sheds = byKind('shed');
@@ -281,6 +283,9 @@ export function createIslandView(layout: WorldLayout): IslandView {
   if (barriers.length > 0) root.add(instanced(unitBox, plain, barriers.map((o, i) => boxOf(o, BARRIER_COLOURS[i % 2]!))));
 
   layout.services.forEach((service) => root.add(serviceMarker(service)));
+
+  const lamps = createStreetLights(layout);
+  root.add(lamps.root);
 
   const heroes: HeroProp[] = layout.districts.length > 0 ? heroSites(layout).map(createHeroProp) : [];
   heroes.forEach((hero) => root.add(hero.root));
@@ -292,7 +297,9 @@ export function createIslandView(layout: WorldLayout): IslandView {
     },
     update(time, grade) {
       facades.forEach((facade) => facade.setGlow(grade.glow));
-      neonMaterial.color.setScalar(0.35 + 0.65 * grade.glow);
+      // Neon is the brightest thing on the street: it stays vivid after tone mapping.
+      neonMaterial.color.setScalar(0.35 + 1.5 * grade.glow);
+      lamps.setGlow(grade.glow);
       heroes.forEach((hero) => hero.update(time, grade.glow));
     },
   };
@@ -304,14 +311,14 @@ export function createIslandView(layout: WorldLayout): IslandView {
  */
 function serviceMarker(service: Service): Group {
   const colour = SERVICE_COLOUR[service.kind];
-  const glow = toon(colour, { glow: true, emissiveIntensity: 0.6, opacity: 0.55 });
+  const glow = surface(colour, { glow: true, emissiveIntensity: 0.6, opacity: 0.55 });
   const marker = new Group();
   marker.position.set(service.position.x, 0, service.position.z);
   marker.rotation.y = service.heading;
   const respray = service.kind === 'respray';
   const pad = respray ? new Mesh(new BoxGeometry(3.2, 0.04, 6), glow) : new Mesh(new CylinderGeometry(1.1, 1.1, 0.04, 20), glow);
   pad.position.y = 0.06;
-  const diamond = new Mesh(new OctahedronGeometry(respray ? 0.7 : 0.4), toon(colour, { glow: true }));
+  const diamond = new Mesh(new OctahedronGeometry(respray ? 0.7 : 0.4), surface(colour, { glow: true }));
   diamond.position.y = respray ? 4.2 : 2.6;
   marker.add(pad, diamond);
   return marker;

@@ -1,18 +1,26 @@
 # Static
 
-A compact, stylised 3D crime sandbox set on Brine Key, an original subtropical island, where the city reacts to what the player actually did. Built for the Ultimate AI Game Hackathon; inspired by the vibe of modern open-world crime games, never their content.
+A compact 3D crime sandbox with a grounded, night-time look, set on Brine Key, an original Gulf Coast barrier island, where the city reacts to what the player actually did. Built for the Ultimate AI Game Hackathon; inspired by the vibe of modern open-world crime games, never their content.
 
 ## Language
 
 ### World
 
 **Brine Key**:
-The fictional modern-day subtropical island where Static takes place.
+The fictional modern-day Gulf Coast barrier island where Static takes place, modelled on Galveston, Texas: one causeway in, a motel-lined seawall, a working harbour, scrub roads out west.
 _Avoid_: The city, the map, the island (when a name is needed)
 
 **District**:
-One of Brine Key's four areas with its own character and chase style: the Marina, the Motel Strip, the Causeway and the Backroads.
+One of Brine Key's four areas with its own character, chase style and Landmark: the Marina (a working harbour of shrimp boats and ice houses), the Motel Strip (along the seawall), the Causeway (the one road off the island) and the Backroads (stilt houses and bait shops in the scrub).
 _Avoid_: Zone, area, region, neighbourhood
+
+**Landmark**:
+The one structure that gives a District its silhouette at night: the pleasure pier and its lit wheel on the Motel Strip, the shrimp docks at the Marina, the refinery flares across the bay from the Causeway, the stilt houses of the Backroads.
+_Avoid_: Point of interest, set piece
+
+**Weather**:
+The sky a Night is played under, fixed when the Night begins: clear, haze, or a squall that passes through for part of the Night. Weather is a fact Broadcasts may mention; it does not change how vehicles handle or what Witnesses see.
+_Avoid_: Conditions, climate, storm (for a squall)
 
 ### Play
 

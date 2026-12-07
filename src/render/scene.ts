@@ -1,10 +1,15 @@
 import {
+  ACESFilmicToneMapping,
   Color,
   DirectionalLight,
   Fog,
   HemisphereLight,
   InstancedMesh,
   Mesh,
+  MeshStandardMaterial,
+  type Object3D,
+  PCFShadowMap,
+  SpotLight,
   Texture,
   type Material,
   PerspectiveCamera,
@@ -22,7 +27,8 @@ import { chaseTarget, dampFactor } from './chase-camera';
 import { createIslandView } from './island-view';
 import { createJobBeacons } from './job-beacons';
 import { gradeAt } from './palette';
-import { pixelRatioFor, QUALITY_PRESETS } from './quality';
+import { pixelRatioFor, QUALITY_PRESETS, type QualityPreset } from './quality';
+import { createSky } from './sky';
 import type { Quality } from '../app/settings';
 import { lookFor } from './pedestrian-view';
 import { OUTFIT_LOOKS } from './protagonist-model';
@@ -30,6 +36,30 @@ import { OUTFIT_LOOKS } from './protagonist-model';
 const CAMERA_FOLLOW_RATE = 7;
 const ON_FOOT_FRAMING = { distance: 4.2, height: 1.9 } as const;
 const CAMERA_FOV_RATE = 3;
+/** The sun and moon's shadows cover this far around Rosa, in metres; the light itself sits further out. */
+const SHADOW_REACH = 70;
+const SUN_DISTANCE = 160;
+/** How bright the whole picture is before tone mapping rolls the highlights off. */
+const EXPOSURE = 1.05;
+/** How much of the sky smooth surfaces mirror. */
+const REFLECTION_STRENGTH = 0.7;
+/** Rosa's own headlights really light the road and what she drives at. */
+const HEADLIGHT_POWER = 450;
+
+/** Every solid, lit thing under `root` casts a shadow and takes one. */
+function shade(root: Object3D): void {
+  root.traverse((node) => {
+    if (!(node instanceof Mesh) || node.castShadow) return;
+    const material = Array.isArray(node.material) ? node.material[0] : node.material;
+    if (!(material instanceof MeshStandardMaterial)) return;
+    node.receiveShadow = true;
+    // Flat ground (land, roads, water) has nothing to cast, and is most of the island's triangles.
+    node.geometry.boundingBox ?? node.geometry.computeBoundingBox();
+    const box = node.geometry.boundingBox;
+    const flat = box !== null && box.max.y - box.min.y < 0.05;
+    node.castShadow = !material.transparent && !flat;
+  });
+}
 
 /** Brine Key police uniform: navy shirt, black trousers, peaked cap. */
 const OFFICER: Look = {
@@ -104,31 +134,69 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
   renderer.setPixelRatio(pixelRatioFor(options.quality ?? 'medium', window.devicePixelRatio));
   let size = { width: 1, height: 1 };
 
+  // Bright lamps and the low sun roll off toward white instead of clipping (ADR-0007).
+  renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.toneMappingExposure = EXPOSURE;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFShadowMap;
+
   const scene = new Scene();
-  const sky = new Color();
-  scene.background = sky;
-  const fog = new Fog(sky, 120, 520);
+  const horizon = new Color();
+  scene.background = horizon;
+  const fog = new Fog(horizon, 120, 520);
   scene.fog = fog;
+  const sky = createSky();
+  scene.add(sky.dome);
   const ambient = new HemisphereLight('#ffe3d3', '#203040', 1.4);
   scene.add(ambient);
-  // A low sun from the west at dusk, the moon at night: long, raking light for the toon bands.
+  // A low sun from the west at dusk, the moon at night: its shadows follow Rosa around the island.
   const sun = new DirectionalLight('#ffd1b8', 1.2);
-  sun.position.set(-60, 45, -25);
-  scene.add(sun);
+  sun.shadow.camera.left = sun.shadow.camera.bottom = -SHADOW_REACH;
+  sun.shadow.camera.right = sun.shadow.camera.top = SHADOW_REACH;
+  sun.shadow.camera.near = 1;
+  sun.shadow.camera.far = SUN_DISTANCE * 2;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.06;
+  scene.add(sun, sun.target);
+  const headlights = new SpotLight('#ffe6c0', 0, 60, 0.5, 0.6, 1.6);
+  scene.add(headlights, headlights.target);
+  const ahead = new Vector3();
+  const toSun = new Vector3();
+  const lightRight = new Vector3();
+  const lightUp = new Vector3();
+  const centre = new Vector3();
+  const UP = new Vector3(0, 1, 0);
+
+  /** Shadows and reflections are the two costs a preset can switch off. */
+  const applyLighting = (next: QualityPreset): void => {
+    sun.castShadow = next.shadows > 0;
+    if (sun.shadow.mapSize.x !== next.shadows) {
+      // A new size, or none at all: free the old map either way.
+      if (next.shadows > 0) sun.shadow.mapSize.set(next.shadows, next.shadows);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    }
+    scene.environmentIntensity = REFLECTION_STRENGTH;
+    if (!next.reflections) scene.environment = null;
+  };
+  applyLighting(preset);
 
   const island = createIslandView(layout);
   scene.add(island.root);
+  shade(island.root);
   island.showProps(preset.props);
 
   const cars = new Map<number, CarModel>();
   const models = options.models ?? codeBuiltModels;
   const rosa = createProtagonistModel(models);
   scene.add(rosa.root);
+  shade(rosa.root);
   const people = createPedestrianLayer(models);
   scene.add(people.root);
   const beacons = createJobBeacons();
   scene.add(beacons.root);
   let time = 0;
+  let shadedAt = -1;
 
   // A near plane of 0.5 m (not 0.1) gives the depth buffer far more precision at distance.
   const camera = new PerspectiveCamera(62, 1, 0.5, preset.far);
@@ -152,6 +220,7 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
           model = createCarModel(vehicle, models);
           cars.set(vehicle.id, model);
           scene.add(model.root);
+          shade(model.root);
         }
         const near = Math.hypot(vehicle.position.x - subject.x, vehicle.position.z - subject.z) < preset.drawDistance;
         model.root.visible = near;
@@ -168,6 +237,14 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
         cars.delete(id);
       });
       people.update(previous.pedestrians, current.pedestrians, alpha, frameSeconds, subject);
+      // People and drivers come and go: pick up the new ones twice a second rather than every frame.
+      if (time - shadedAt > 0.5) {
+        shadedAt = time;
+        shade(people.root);
+        // Rosa's figure is rebuilt when she changes clothes.
+        shade(rosa.root);
+        cars.forEach((model) => shade(model.root));
+      }
       rosa.update(previous.protagonist, current.protagonist, alpha, frameSeconds);
       beacons.update(current, time);
 
@@ -204,8 +281,10 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
       camera.updateProjectionMatrix();
 
       const grade = gradeAt(options.gradeAt ?? current.nightProgress);
-      sky.set(grade.sky);
-      fog.color.copy(sky);
+      horizon.set(grade.sky);
+      fog.color.copy(horizon);
+      sky.update(grade, eye);
+      if (preset.reflections) scene.environment = sky.reflection(renderer, options.gradeAt ?? current.nightProgress);
       fog.near = grade.fogNear * preset.fogScale;
       fog.far = grade.fogFar * preset.fogScale;
       ambient.color.set(grade.skyLight);
@@ -213,6 +292,26 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
       ambient.intensity = grade.ambient;
       sun.color.set(grade.sun);
       sun.intensity = grade.sunIntensity;
+      // Move the shadows with Rosa in whole shadow-map pixels, measured across the light, so their
+      // edges hold still on the ground instead of crawling as she moves.
+      toSun.set(...grade.sunFrom);
+      lightRight.crossVectors(UP, toSun).normalize();
+      lightUp.crossVectors(toSun, lightRight);
+      const texel = (SHADOW_REACH * 2) / Math.max(1, sun.shadow.mapSize.x);
+      centre.set(subject.x, 0, subject.z);
+      const across = Math.round(centre.dot(lightRight) / texel) * texel - centre.dot(lightRight);
+      const along = Math.round(centre.dot(lightUp) / texel) * texel - centre.dot(lightUp);
+      centre.addScaledVector(lightRight, across).addScaledVector(lightUp, along);
+      sun.target.position.copy(centre);
+      sun.position.copy(centre).addScaledVector(toSun, SUN_DISTANCE);
+      if (drivenModel) {
+        ahead.set(0, 0, 1).applyQuaternion(drivenModel.root.quaternion);
+        headlights.position.copy(drivenModel.root.position).addScaledVector(ahead, 1.6);
+        headlights.position.y += 0.3;
+        headlights.target.position.copy(drivenModel.root.position).addScaledVector(ahead, 22);
+        headlights.target.position.y -= 0.6;
+      }
+      headlights.intensity = drivenModel ? HEADLIGHT_POWER * Math.min(1, Math.max(0, (grade.glow - 0.15) / 0.5)) : 0;
       island.update(time, grade);
       setVehicleGlow(grade.glow);
       renderer.render(scene, camera);
@@ -222,6 +321,7 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
       renderer.setPixelRatio(pixelRatioFor(next, window.devicePixelRatio));
       renderer.setSize(size.width, size.height, false);
       island.showProps(preset.props);
+      applyLighting(preset);
       camera.far = preset.far;
       camera.updateProjectionMatrix();
     },
@@ -244,6 +344,8 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
     },
     dispose() {
       beacons.dispose();
+      sky.dispose();
+      sun.shadow.map?.dispose();
       // Free every buffer, program and texture this Night uploaded. Shared geometry and materials
       // are safe to dispose: three.js uploads them again if the next Night draws them.
       scene.traverse((node) => {

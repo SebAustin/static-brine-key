@@ -28,18 +28,34 @@ const brightness = (hex: string): number => {
 const hue = (hex: string): number => new Color(hex).getHSL({ h: 0, s: 0, l: 0 }).h * 360;
 
 describe('the colour grade across a Night', () => {
-  it('opens on a pink sunset, sinks into deep teal, and closes on a pale dawn', () => {
+  it('opens on an orange sunset, sinks to a near-black sky, and closes on a pale dawn', () => {
     const dusk = gradeAt(0);
     const midnight = gradeAt(0.5);
     const dawn = gradeAt(1);
-    // Pink/coral at dusk; teal-blue at night; a warm peach at dawn.
-    expect(hue(dusk.sky)).toBeGreaterThan(320);
-    expect(hue(midnight.sky)).toBeGreaterThan(180);
-    expect(hue(midnight.sky)).toBeLessThan(220);
-    expect(hue(dawn.sky)).toBeGreaterThan(15);
-    expect(hue(dawn.sky)).toBeLessThan(45);
+    // Warm haze on the horizon at both ends of the Night, under a bluer sky overhead.
+    [dusk, dawn].forEach((grade) => {
+      expect(hue(grade.sky)).toBeGreaterThan(10);
+      expect(hue(grade.sky)).toBeLessThan(45);
+      expect(hue(grade.zenith)).toBeGreaterThan(190);
+      expect(hue(grade.zenith)).toBeLessThan(240);
+    });
+    // At night the sky overhead is nearly black, and the horizon carries the town's warm glow.
+    expect(brightness(midnight.zenith)).toBeLessThan(0.02);
+    expect(brightness(midnight.sky)).toBeGreaterThan(brightness(midnight.zenith));
+    expect(hue(midnight.sky)).toBeLessThan(60);
     expect(brightness(midnight.sky)).toBeLessThan(brightness(dusk.sky) / 3);
     expect(brightness(dawn.sky)).toBeGreaterThan(brightness(midnight.sky) * 4);
+  });
+
+  it('keeps the sun and moon above the horizon, as a unit direction', () => {
+    for (let p = 0; p <= 1; p += 0.05) {
+      const [x, y, z] = gradeAt(p).sunFrom;
+      expect(Math.hypot(x, y, z)).toBeCloseTo(1, 5);
+      expect(y).toBeGreaterThan(0.2);
+    }
+    // The sun sets in the west and rises in the east.
+    expect(gradeAt(0).sunFrom[0]).toBeLessThan(0);
+    expect(gradeAt(1).sunFrom[0]).toBeGreaterThan(0);
   });
 
   it('lights the neon and windows at night and switches them off by day', () => {

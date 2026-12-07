@@ -56,32 +56,32 @@ export interface DistrictStyle {
 
 export const DISTRICT_STYLES: Readonly<Record<District, DistrictStyle>> = {
   marina: {
-    walls: ['#f4d6c4', '#a8dadc', '#f1faee', '#ffd6a5', '#cdeac0', '#bde0fe'],
-    roof: '#3d5a80',
+    walls: ['#d9c7b3', '#9fb8b5', '#e3ded0', '#d8b98f', '#b9c7a6', '#a9bccb'],
+    roof: '#4a5560',
     windows: { across: 2.6, up: 3, width: 0.45, height: 0.5 },
     windowGlow: '#ffd59e',
-    land: '#4f6a61',
+    land: '#535a4a',
   },
   'motel-strip': {
-    walls: ['#ff8fab', '#ffc2d1', '#9b5de5', '#f15bb5', '#00bbf9', '#fee440', '#fb8500'],
-    roof: '#2b2d42',
+    walls: ['#d98f8a', '#e6c3b0', '#8fb7b3', '#e2c56e', '#c9825a', '#b7a6c9', '#e9e2d0'],
+    roof: '#3a3d45',
     windows: { across: 3.2, up: 3.4, width: 0.55, height: 0.45 },
     windowGlow: '#ffe8a3',
-    land: '#4a3f57',
+    land: '#5a554b',
   },
   causeway: {
     walls: ['#8d99ae', '#b0a18f', '#6d7b8d', '#c2b280'],
     roof: '#4a4e57',
     windows: { across: 5, up: 4.5, width: 0.6, height: 0.25 },
-    windowGlow: '#c8f2ff',
-    land: '#4c5a50',
+    windowGlow: '#d9f2df',
+    land: '#51564a',
   },
   backroads: {
-    walls: ['#a4452c', '#8b5a3c', '#c9b79c', '#b5452f'],
+    walls: ['#8f4a34', '#7d5a42', '#c2b39a', '#9c6b4f'],
     roof: '#5a3a2e',
     windows: { across: 4, up: 4, width: 0.35, height: 0.45 },
-    windowGlow: '#ffcf7a',
-    land: '#4d5a3a',
+    windowGlow: '#ffc46b',
+    land: '#555a3f',
   },
 };
 
