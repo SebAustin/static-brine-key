@@ -21,6 +21,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { districtAt, DISTRICTS, type Obstacle, type Rect, type Road, type Service, type WorldLayout } from '../sim';
 import { createFacadeMaterial } from './facade-shader';
+import { createLandmark, landmarkSites } from './landmarks';
 import { createStreetLights } from './street-lights';
 import { createHeroProp, type HeroProp } from './hero-props';
 import { DISTRICT_STYLES, districtProps, hash01, heroSites, roadMarkings, wallColour, type Prop, type PropKind } from './district-kit';
@@ -290,6 +291,9 @@ export function createIslandView(layout: WorldLayout): IslandView {
 
   const heroes: HeroProp[] = layout.districts.length > 0 ? heroSites(layout).map(createHeroProp) : [];
   heroes.forEach((hero) => root.add(hero.root));
+  // The Landmarks: one silhouette per District, out on the water.
+  const landmarks = layout.districts.length > 0 ? landmarkSites(layout).map(createLandmark) : [];
+  landmarks.forEach((landmark) => root.add(landmark.root));
 
   return {
     root,
@@ -309,6 +313,7 @@ export function createIslandView(layout: WorldLayout): IslandView {
       neonMaterial.color.setScalar(0.35 + 1.5 * grade.glow);
       lamps.setGlow(grade.glow, look.haze, look.wet);
       heroes.forEach((hero) => hero.update(time, grade.glow));
+      landmarks.forEach((landmark) => landmark.update(time, grade.glow));
     },
   };
 }

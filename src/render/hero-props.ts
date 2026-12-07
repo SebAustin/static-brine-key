@@ -83,7 +83,7 @@ function lighthouse(): HeroProp {
 
 
 /** Neon lettering drawn into a texture (only in a browser: the sign needs a canvas). */
-function signTexture(lines: readonly { text: string; colour: string; size: number }[], width: number, height: number): CanvasTexture | null {
+export function signTexture(lines: readonly { text: string; colour: string; size: number }[], width: number, height: number): CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -109,7 +109,7 @@ function signTexture(lines: readonly { text: string; colour: string; size: numbe
   return texture;
 }
 
-function signPanel(texture: CanvasTexture | null, colour: string, width: number, height: number): { mesh: Mesh; material: MeshBasicMaterial } {
+export function signPanel(texture: CanvasTexture | null, colour: string, width: number, height: number): { mesh: Mesh; material: MeshBasicMaterial } {
   const material = new MeshBasicMaterial({ color: '#ffffff', side: DoubleSide, ...(texture ? { map: texture } : { color: colour }) });
   const mesh = new Mesh(new PlaneGeometry(width, height), material);
   return { mesh, material };

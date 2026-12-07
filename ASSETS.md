@@ -71,6 +71,7 @@ All rows: **Tool:** Claude Code (Claude Opus 5.5). **Plan:** Claude subscription
 
 | Asset | Files | Method |
 |---|---|---|
+| Landmarks | `src/render/landmarks.ts` | Pelican Pier and its turning wheel, the shrimp docks and Tidewater Ice house, the refinery and its flares, the stilt houses and Muddy's Bait: all built in code, with invented names on every sign (ticket 24) |
 | Surfaces and light | `src/render/surface.ts`, `src/render/sky.ts`, `src/render/street-lights.ts` | Physically based materials on every lit surface; a shader sky dome with sun, moon and stars that smooth surfaces reflect; sodium street lamps with drawn pools of light (ticket 21) |
 | Night colour grade | `src/render/palette.ts`, `src/render/scene.ts` | Six keyframes (sunset pink, dusk violet, night teal ×2, pre-dawn, dawn peach) eased between. They drive the sky, fog distance, hemisphere and sun light, and the glow of windows, neon and lamps. `?grade=0..1` holds it for filming |
 | Hatchback, muscle car, van, police cruiser | `src/render/vehicle-models.ts` | A side profile per type in units of its physics box, extruded to its width, with a narrower glass cabin and a painted roof. Merged trim: bumpers, grille, sills; stripes, scoop and spoiler on the muscle car; door seams and roof rack on the van; livery and push bar on the cruiser. Glowing head and tail lights. Every car of a type shares one geometry |

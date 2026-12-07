@@ -1,4 +1,5 @@
 import type { BroadcastFacts, BroadcastLine } from './lines.js';
+import { localDetail } from './setting.js';
 
 /**
  * Pre-written Dawn News: what airs when the model is off, slow, over its cap or rejected. Lines are
@@ -15,10 +16,16 @@ function storyLines(f: BroadcastFacts, salt: number): string[] {
     const v = f.first[kind]?.vehicle ?? f.vehicle;
     return v ? `a ${v}` : 'a car nobody can quite describe';
   };
+  /** ", along the seawall": a local detail for that Incident's District, or nothing. */
+  const near = (kind: keyof BroadcastFacts['first']) => {
+    // A different detail for each kind of Incident, so one District's news does not repeat a phrase.
+    const detail = localDetail(f.first[kind]?.where ?? null, salt + Object.keys(f.counts).indexOf(kind));
+    return detail ? `, ${detail}` : '';
+  };
   const lines: string[] = [];
   if (f.counts.arrest > 0) {
     lines.push(pick([
-      `Police report an arrest overnight after a pursuit through ${at('arrest')}. The driver was fined and released before sunrise.`,
+      `Police report an arrest overnight after a pursuit through ${at('arrest')}${near('arrest')}. The driver was fined and released before sunrise.`,
       `Officers boxed in ${car('arrest')} in ${at('arrest')} last night. A fine was paid. Nobody is saying much else.`,
     ], salt));
   }
@@ -29,7 +36,7 @@ function storyLines(f: BroadcastFacts, salt: number): string[] {
     ], salt + 1));
   }
   if (f.counts['crew-collected'] > 0) {
-    lines.push(`An alarm sounded in ${at('crew-collected')} overnight. Witnesses saw people pile into ${car('crew-collected')} and vanish.`);
+    lines.push(`An alarm sounded in ${at('crew-collected')} overnight${near('crew-collected')}. Witnesses saw people pile into ${car('crew-collected')} and vanish.`);
   }
   if (f.counts['vehicle-taken'] > 0) {
     lines.push(pick([
@@ -38,10 +45,10 @@ function storyLines(f: BroadcastFacts, salt: number): string[] {
     ], salt + 2));
   }
   if (f.counts['job-failed'] > 0) {
-    lines.push(`Something was planned in ${at('job-failed')} last night, and by every account it went wrong. Whoever was behind it is keeping their head down.`);
+    lines.push(`Something was planned in ${at('job-failed')} last night${near('job-failed')}, and by every account it went wrong. Whoever was behind it is keeping their head down.`);
   }
   if (f.counts.ram > 0) {
-    lines.push(`Fender-benders across ${at('ram')} last night. Insurance adjusters are having a very good morning.`);
+    lines.push(`Fender-benders across ${at('ram')} last night${near('ram')}. Insurance adjusters are having a very good morning.`);
   }
   if (f.witnesses > 0 && lines.length < 4) {
     lines.push(f.witnesses === 1 ? 'One witness came forward overnight. Police thank them for their call.' : `${f.witnesses} witnesses came forward overnight. Police thank them for their calls.`);
@@ -116,7 +123,8 @@ const FAILED_BECAUSE: Readonly<Record<string, string>> = {
 export function fallbackUndertow(f: BroadcastFacts): BroadcastLine[] {
   const place = f.latest?.where ?? null;
   /** "in the Marina", or "on the island" when the place isn't known. */
-  const inPlace = place ? `in ${place}` : 'on the island';
+  const detail = localDetail(place, f.night + f.counts.arrest + f.counts['job-completed']);
+  const inPlace = place ? `in ${place}${detail ? `, ${detail}` : ''}` : 'on the island';
   // On foot (an Incident with no vehicle), or no Incident at all.
   const car = f.latest?.vehicle ? `a ${f.latest.vehicle}` : f.latest ? 'someone on foot' : 'a car I could not make out';
   const salt = f.night * 3 + f.counts['job-completed'] + f.counts['job-failed'] * 2 + f.counts.arrest * 5 + f.counts['vehicle-taken'];

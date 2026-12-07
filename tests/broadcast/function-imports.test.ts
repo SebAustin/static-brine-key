@@ -23,7 +23,7 @@ describe('the Broadcast function at runtime', () => {
     for (const file of FUNCTION_MODULES) {
       const source = readFileSync(file, 'utf8');
       const imports = [...source.matchAll(/^import (?!type )[^;]*from '(\.[^']+)';/gm)].map((m) => m[1]!);
-      for (const path of imports) expect(path).toMatch(/(broadcast\/)?(handler|fallback|lines|request|errors|signing|speech|voices)\.js$/);
+      for (const path of imports) expect(path).toMatch(/(broadcast\/)?(handler|fallback|lines|request|errors|setting|signing|speech|voices)\.js$/);
     }
   });
 });
