@@ -11,7 +11,8 @@ import { requestBroadcast, toWire } from './broadcast/client';
 import type { BroadcastResponse } from './broadcast/lines';
 import type { UndertowTrigger, WireIncident } from './broadcast/request';
 import { combineInputs, connectedPads, padHolds, readConnectedGamepads } from './input/gamepad';
-import { keysFor, type Action } from './input/bindings';
+import type { Action } from './input/bindings';
+import { decide, keyIntent, PAD_INTENTS, padIntent, type Intent, type NightScreen } from './app/night-controls';
 import { createKeyboardInput } from './input/keyboard';
 import { createWorldView, type FrameStats } from './render/scene';
 import {
@@ -371,49 +372,51 @@ async function playNight({ save, seed, spawn, persist, startingHeat }: NightOpti
     window.location.assign(window.location.pathname + window.location.search);
   };
 
-  const isKey = (action: Action, code: string): boolean => keysFor(settings.keys, action).includes(code);
-  // A key pressed before tonight began (the Escape that skipped the intro and started the Night)
-  // can still be on its way up the page: it must not pause the Night it started.
+  // The rules live in night-controls; here the page reads itself into them and acts on the result.
+  const screenNow = (): NightScreen => ({
+    paused,
+    settingsOpen: settingsScreen.isOpen,
+    screenOpen: document.querySelector('.screen:not([hidden])') !== null,
+    fullMapOpen: maps.isFullMapOpen,
+  });
+  /** Carry out `intent`; true if it did something (so the browser's own handling should stop). */
+  const act = (intent: Intent, event?: KeyboardEvent): boolean => {
+    const command = decide(screenNow(), intent);
+    switch (command.kind) {
+      case 'pause':
+        pause(command.reason);
+        return true;
+      case 'resume':
+        resume();
+        return true;
+      case 'toggle-map':
+        maps.toggleFullMap();
+        return false;
+      case 'trap-tab':
+        return event !== undefined && trapTab(pauseScreen, event, document.activeElement);
+      case 'ignore':
+        return false;
+    }
+  };
   const startedAt = performance.now();
   window.addEventListener('keydown', (event) => {
-    if (event.timeStamp < startedAt || settingsScreen.isOpen) return;
-    // Tab (even held down) stays inside the pause menu.
-    if (paused && trapTab(pauseScreen, event, document.activeElement)) {
-      event.preventDefault();
-      return;
-    }
-    if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (paused) {
-      if (event.code === 'Escape' || isKey('pause', event.code)) {
-        event.preventDefault();
-        resume();
-      }
-      return;
-    }
-    // While a screen (summary, ending) is up, the map and pause keys belong to it, not the game.
-    if (document.querySelector('.screen:not([hidden])')) return;
-    if (event.code === 'Escape' && maps.isFullMapOpen) {
-      maps.toggleFullMap();
-      return;
-    }
-    if (isKey('map', event.code)) maps.toggleFullMap();
-    else if (isKey('pause', event.code)) {
-      event.preventDefault();
-      pause('The Night is on hold.');
-    }
+    const modifier = event.metaKey || event.ctrlKey || event.altKey;
+    const intent = keyIntent({ code: event.code, repeat: event.repeat, modifier, timeStamp: event.timeStamp }, settings.keys, startedAt);
+    if (intent !== null && act(intent, event)) event.preventDefault();
   });
   // A hidden tab pauses the Night, and the menu is waiting when the player comes back.
   const onHidden = (): void => {
-    if (document.visibilityState === 'hidden') pause('Paused while you were away.');
+    if (document.visibilityState === 'hidden') act('hidden');
   };
   document.addEventListener('visibilitychange', onHidden);
-  /** Gamepad buttons for the page's own actions: pressed this frame and not the last. */
-  const padWas: Partial<Record<Action, boolean>> = {};
-  const padPressed = (action: Action): boolean => {
-    const now = padHolds(connectedPads(navigator), settings.pad, action);
-    const edge = now && !padWas[action];
-    padWas[action] = now;
-    return edge;
+  /** The gamepad's page buttons (Start, Back) held last frame. */
+  let padHeld: ReadonlySet<Action> = new Set();
+  const readPadIntent = (): Intent | null => {
+    const pads = connectedPads(navigator);
+    const now = new Set(PAD_INTENTS.filter((action) => padHolds(pads, settings.pad, action)));
+    const intent = padIntent(padHeld, now);
+    padHeld = now;
+    return intent;
   };
 
   const fit = (): void => view.resize(window.innerWidth, window.innerHeight);
@@ -494,21 +497,18 @@ async function playNight({ save, seed, spawn, persist, startingHeat }: NightOpti
     try {
       // The gamepad's Start pauses and resumes; its Back opens the map. Both are read every frame,
       // so a press is never seen twice.
-      const pauseButton = padPressed('pause');
-      const mapButton = padPressed('map');
-      if (paused) {
-        if (pauseButton && !settingsScreen.isOpen) resume();
+      const wasPaused = paused;
+      const intent = readPadIntent();
+      if (intent !== null) act(intent);
+      // A Night paused this frame stops now; one resumed this frame runs from the next, on a fresh clock.
+      if (wasPaused || paused) {
         requestAnimationFrame(frame);
         return;
       }
-      if (pauseButton) pause('The Night is on hold.');
-      else if (mapButton && !document.querySelector('.screen:not([hidden])')) maps.toggleFullMap();
-      if (!paused) {
-        const began = performance.now();
-        runFrame(now);
-        frameWork.push(performance.now() - began);
-        if (frameWork.length > FRAME_SAMPLES) frameWork.shift();
-      }
+      const began = performance.now();
+      runFrame(now);
+      frameWork.push(performance.now() - began);
+      if (frameWork.length > FRAME_SAMPLES) frameWork.shift();
       requestAnimationFrame(frame);
     } catch (error) {
       // Stop the loop visibly rather than freezing on a silent exception (e.g. a lost WebGL context).
