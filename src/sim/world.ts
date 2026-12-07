@@ -9,18 +9,11 @@ import {
   ALARM_HEAT,
   createJobs,
   offerAt,
-  pendingTarget,
-  TAIL_IN_VIEW,
-  TAIL_SET_OFF,
-  tailRoute,
-  tailWaiting,
-  updateJobs,
-  withJobVehicle,
-  withTailSetOff,
   type JobKind,
   type JobSite,
   type JobState,
 } from './jobs';
+import { followsRoute, jobCarNextEdge, protects, stepJobs, type JobRoads, type JobStep } from './job-step';
 import { distancesTo, policeCanSee } from './police';
 import { districtAt, drivableRoads, type District, type ParkingSpot, type Spawn, type WorldLayout } from './layout';
 import { headingOf } from './math';
@@ -46,7 +39,7 @@ import { heatLevel, MAX_HEAT } from './heat';
 import { addHeat, NEVER as LAW_NEVER, policeInputs, policeWanted, raiseAlarm, updateLaw, type LawState, type RouteCache } from './law';
 import { SLOT_COUNT, type PoliceAgent } from './police';
 import { randomInRange, seedRng } from './rng';
-import { lanePoint, roadGraphFor, type RoadEdge, type RoadGraph } from './road-graph';
+import { roadGraphFor, type RoadGraph } from './road-graph';
 import {
   chooseNextEdge,
   driveTraffic,
@@ -130,8 +123,8 @@ export interface PhysicsScene {
   readonly layout: WorldLayout;
   readonly graph: RoadGraph;
   readonly vehicles: Map<number, VehicleBody>;
-  /** Shortest-path tables for Tail cars, by destination edge: computed once per Job. */
-  readonly tailRoutes: Map<number, Float64Array>;
+  /** Road distances to a node, by node, for routing Job cars: computed once per destination. */
+  readonly jobRoutes: Map<number, Float64Array>;
   /** Whether traffic and pedestrians spawn automatically around the Protagonist. */
   readonly ambient: boolean;
   /** The Protagonist's walking body, present only while she is on foot. */
@@ -263,7 +256,7 @@ export function createWorld(
     ambient: options.population?.ambient ?? true,
     foot: null,
     route: { current: null },
-    tailRoutes: new Map(),
+    jobRoutes: new Map(),
   };
 
   const startingHeat = Math.min(MAX_HEAT, Math.max(0, Number.isFinite(options.startingHeat) ? options.startingHeat! : 0));
@@ -372,10 +365,10 @@ function driveAllTraffic(state: WorldState, scene: PhysicsScene, vehicles: reado
     const car = byId.get(agent.vehicleId);
     if (!car) return agent;
     const limit = speedLimit(districtAt(scene.layout, car.position.x, car.position.z));
-    // A Tail's car keeps to its route; everyone else turns at random.
-    const tail = state.jobs.active?.offer.kind === 'tail' && state.jobs.active.vehicleId === agent.vehicleId;
+    // A Job car (a Tail's) keeps to its route; everyone else turns at random.
     const base = { graph: scene.graph, tick: state.tick, limit, obstacles, agents: state.traffic, vehicles: byId };
-    const result = driveTraffic(agent, car, tail ? { ...base, routeNext: (edge) => tailNext(scene, state.jobs, edge) } : base, rng);
+    const routed = followsRoute(state.jobs, agent.vehicleId);
+    const result = driveTraffic(agent, car, routed ? { ...base, routeNext: (edge) => jobCarNextEdge(state.jobs, jobRoads(scene), edge) } : base, rng);
     rng = result.rngState;
     inputs.set(agent.vehicleId, result.input);
     return result.agent;
@@ -395,45 +388,19 @@ export function upgradedSpec(spec: VehicleSpec, upgrades: Upgrades | undefined):
 /** A police unit that covers less than PROGRESS_MIN_DISTANCE in this long, out of her sight, is stood down. */
 const POLICE_STUCK_TICKS = 30 * 60;
 
-/** She must be this far from a Tail's car when it sets off. */
-const TAIL_START_CLEARANCE = 25;
-/** Approaching faster than this from in front, she holds the Tail's car back (it would drive into her). */
-const TAIL_SET_OFF_SPEED = 6;
-
-/** The destination edge of the active Tail: the edge whose lane runs through its drop-off point. */
-function tailDestination(graph: RoadGraph, jobs: JobState): RoadEdge | null {
-  const offer = jobs.active?.offer;
-  if (offer?.kind !== 'tail') return null;
-  let best: { edge: RoadEdge; d: number } | null = null;
-  graph.edges.forEach((edge) => {
-    const along = Math.max(0, Math.min(edge.length, (offer.dropOff.x - edge.start.x) * edge.dir.x + (offer.dropOff.z - edge.start.z) * edge.dir.z));
-    const p = lanePoint(edge, along);
-    const d = (p.x - offer.dropOff.x) ** 2 + (p.z - offer.dropOff.z) ** 2;
-    if (!best || d < best.d) best = { edge, d };
-  });
-  return best === null ? null : (best as { edge: RoadEdge }).edge;
-}
-
-/** The way on from an edge for the active Tail's car. */
-function tailNext(scene: PhysicsScene, jobs: JobState, edge: RoadEdge): number | null {
-  const destination = tailDestination(scene.graph, jobs);
-  if (!destination) return null;
-  let dist = scene.tailRoutes.get(destination.id);
-  if (!dist) {
-    dist = distancesTo(scene.graph, destination.from);
-    scene.tailRoutes.set(destination.id, dist);
-  }
-  return tailRoute(scene.graph, destination, dist, edge);
-}
-
-/** How far she is from the active Tail's car, and whether its driver can see her clearly. */
-function tailSight(scene: PhysicsScene, jobs: JobState, vehicles: readonly VehicleState[], protagonist: ProtagonistState) {
-  const active = jobs.active;
-  if (active?.offer.kind !== 'tail' || active.vehicleId === null) return null;
-  const car = vehicles.find((v) => v.id === active.vehicleId);
-  if (!car) return null;
-  const distance = Math.sqrt((car.position.x - protagonist.position.x) ** 2 + (car.position.z - protagonist.position.z) ** 2);
-  return { distance, inView: distance < TAIL_IN_VIEW && policeCanSee(scene.world, car, protagonist.position) };
+/** The roads, for the Jobs to route a Job car: distances are cached on the scene. */
+function jobRoads(scene: PhysicsScene): JobRoads {
+  return {
+    graph: scene.graph,
+    distancesTo(node) {
+      let dist = scene.jobRoutes.get(node);
+      if (!dist) {
+        dist = distancesTo(scene.graph, node);
+        scene.jobRoutes.set(node, dist);
+      }
+      return dist;
+    },
+  };
 }
 
 /** Keep the streets populated around the Protagonist: drop far-off traffic and people, roll new ones. */
@@ -451,13 +418,12 @@ function maintainPopulation(state: WorldState, scene: PhysicsScene): WorldState 
   const rerouted = new Map<number, TrafficAgent>();
   let { rngState } = state;
   const stuckGone = new Set<number>();
-  const tailId = state.jobs.active?.offer.kind === 'tail' ? state.jobs.active.vehicleId : null;
   state.traffic.forEach((agent) => {
     const car = byId.get(agent.vehicleId);
     if (!car) return;
-    const onTail = agent.vehicleId === tailId;
-    // A Tail's car is never cleared for being stuck out of her sight: she follows from well beyond it.
-    if (car.stalled && outOfSight(car.position) && !onTail) {
+    const jobCar = protects(state.jobs, agent.vehicleId);
+    // A Job car is never cleared for being stuck out of her sight: she follows a Tail's from well beyond it.
+    if (car.stalled && outOfSight(car.position) && !jobCar) {
       stuckGone.add(agent.vehicleId);
       return;
     }
@@ -467,14 +433,14 @@ function maintainPopulation(state: WorldState, scene: PhysicsScene): WorldState 
       }
       return;
     }
-    if (outOfSight(car.position) && !onTail) {
+    if (outOfSight(car.position) && !jobCar) {
       stuckGone.add(agent.vehicleId);
       return;
     }
     const edge = edgeForSpawn(scene.graph, { position: car.position, heading: headingOf(car.rotation) });
     if (!edge) return;
-    // A Tail's car is put back on its own route, not sent off at random.
-    const next = onTail ? { edgeId: tailNext(scene, state.jobs, edge), rngState } : chooseNextEdge(scene.graph, edge, rngState);
+    // A Job car is put back on its own route, not sent off at random.
+    const next = followsRoute(state.jobs, agent.vehicleId) ? { edgeId: jobCarNextEdge(state.jobs, jobRoads(scene), edge), rngState } : chooseNextEdge(scene.graph, edge, rngState);
     rngState = next.rngState;
     rerouted.set(agent.vehicleId, {
       ...agent,
@@ -489,7 +455,7 @@ function maintainPopulation(state: WorldState, scene: PhysicsScene): WorldState 
   // Cars she took and left behind are cleared once she is far away.
   const abandoned = state.vehicles
     // The Getaway crew waits in theirs: it stays while the Job runs.
-    .filter((v) => v.owner === 'civilian' && v.taken && v.driver === null && v.id !== drivenId && v.id !== state.jobs.active?.vehicleId)
+    .filter((v) => v.owner === 'civilian' && v.taken && v.driver === null && v.id !== drivenId && !protects(state.jobs, v.id))
     .filter((v) => farFrom(centre, v.position, TRAFFIC_RING.despawn))
     .map((v) => v.id);
 
@@ -503,8 +469,8 @@ function maintainPopulation(state: WorldState, scene: PhysicsScene): WorldState 
       })
       .map((agent) => agent.vehicleId),
   ]);
-  // The car the current Job hangs on (a Tail's target far ahead, say) is never cleared away.
-  if (state.jobs.active?.vehicleId != null) gone.delete(state.jobs.active.vehicleId);
+  // The Job car (a Tail's far ahead, say) is never cleared away.
+  [...gone].filter((id) => protects(state.jobs, id)).forEach((id) => gone.delete(id));
   gone.forEach((id) => {
     const body = scene.vehicles.get(id);
     if (body) removeVehicleBody(scene.world, body);
@@ -600,60 +566,19 @@ export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerI
   const took = accepting
     ? acceptJob(state.jobs, accepting.jobId, { tick: state.tick, layout: scene.layout, protagonist: state.protagonist, vehicles: state.vehicles })
     : { jobs: state.jobs, incidents: [] };
-  // A Snatch's marked car is parked at its kerb, or a Tail's car at the start of its route, once the
-  // spot is clear of other cars and of her. A Tail's car then waits until she comes near.
-  let nextVehicleId = state.nextVehicleId;
-  let vehiclesNow = state.vehicles;
+  const { nextVehicleId } = state;
   let traffic = state.traffic;
-  let accepted = took;
-  const waiting = pendingTarget(took.jobs);
-  const near = (p: { x: number; z: number }, q: { x: number; z: number }, r: number) => (p.x - q.x) ** 2 + (p.z - q.z) ** 2 < r * r;
-  const herClearance = waiting?.kind === 'tail' ? TAIL_START_CLEARANCE : 4;
-  if (waiting && !near(state.protagonist.position, waiting.target.position, herClearance) && !vehiclesNow.some((v) => near(v.position, waiting.target.position, 6))) {
-    const { position, heading, type, colour } = waiting.target;
-    const id = nextVehicleId++;
-    const car = addVehicle(scene, { id, type, colour, owner: 'civilian', driver: null, taken: false }, { position, heading }, state.tick);
-    vehiclesNow = [...vehiclesNow, car];
-    accepted = { ...took, jobs: withJobVehicle(took.jobs, id) };
-  }
-  // The Tail's car moves off once she is near: it becomes traffic that keeps to its route.
-  const parkedTail = tailWaiting(accepted.jobs);
-  const tailCar = parkedTail === null ? undefined : vehiclesNow.find((v) => v.id === parkedTail);
-  const edge = tailCar ? edgeForSpawn(scene.graph, { position: tailCar.position, heading: headingOf(tailCar.rotation) }) : null;
-  // It moves off once she is near, but never into her: she must be behind it or going slowly.
-  const behind =
-    tailCar !== undefined &&
-    (state.protagonist.position.x - tailCar.position.x) * Math.sin(headingOf(tailCar.rotation)) +
-      (state.protagonist.position.z - tailCar.position.z) * Math.cos(headingOf(tailCar.rotation)) <
-      0;
-  const herSpeed = state.vehicles.find((v) => state.protagonist.mode === 'driving' && v.id === state.protagonist.vehicleId)?.speed ?? 0;
-  if (tailCar && edge && near(state.protagonist.position, tailCar.position, TAIL_SET_OFF) && (behind || Math.abs(herSpeed) < TAIL_SET_OFF_SPEED)) {
-    vehiclesNow = vehiclesNow.map((v) => (v.id === tailCar.id ? { ...v, driver: 'traffic' as const } : v));
-    traffic = [
-      ...traffic,
-      {
-        vehicleId: tailCar.id,
-        edgeId: edge.id,
-        nextEdgeId: tailNext(scene, accepted.jobs, edge),
-        waitingSince: null,
-        cleared: false,
-        checkpoint: { x: tailCar.position.x, z: tailCar.position.z, tick: state.tick },
-      },
-    ];
-    accepted = { ...accepted, jobs: withTailSetOff(accepted.jobs) };
-  }
-  // Services and interact see this tick's vehicles: a Job car placed above must not be lost.
   const served =
     pressed && service
-      ? useService(service, state.protagonist, vehiclesNow, state.law.money, activeReports(state.reports, state.tick, state.law.settledAt), state.rngState)
+      ? useService(service, state.protagonist, state.vehicles, state.law.money, activeReports(state.reports, state.tick, state.law.settledAt), state.rngState)
       : null;
-  const still = { protagonist: state.protagonist, vehicles: vehiclesNow, foot: scene.foot, incidents: [], ejectedDriver: null };
+  const still = { protagonist: state.protagonist, vehicles: state.vehicles, foot: scene.foot, incidents: [], ejectedDriver: null };
   const acted = served
     ? { ...still, protagonist: served.protagonist, vehicles: served.vehicles }
     : accepting
       ? still
       : pressed
-        ? interact(scene.world, scene.layout, state.tick, state.protagonist, vehiclesNow, scene.foot)
+        ? interact(scene.world, scene.layout, state.tick, state.protagonist, state.vehicles, scene.foot)
         : still;
   const money = served?.money ?? state.law.money;
   scene.foot = acted.foot;
@@ -677,7 +602,7 @@ export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerI
     }
   }
 
-  const driven = driveAllTraffic({ ...state, traffic, protagonist, jobs: accepted.jobs }, scene, acted.vehicles, rng);
+  const driven = driveAllTraffic({ ...state, traffic, protagonist, jobs: took.jobs }, scene, acted.vehicles, rng);
   rng = driven.rngState;
   traffic = driven.agents;
   const lawContext = (vehiclesNow: readonly VehicleState[], who: ProtagonistState) => ({
@@ -790,19 +715,25 @@ export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerI
   );
   rng = lawUpdate.rngState;
 
-  // Jobs move on after the law: an arrest this tick fails the Job.
-  const jobTick = updateJobs(accepted.jobs, {
+  // Jobs move on after the law (an arrest this tick fails the Job), then the World carries out
+  // what they decided for the Job car.
+  const jobTick = stepJobs(took.jobs, {
+    ...jobRoads(scene),
     tick: state.tick,
     layout: scene.layout,
-    graph: scene.graph,
     protagonist: nextProtagonist,
     vehicles,
+    nextVehicleId,
     heat: lawUpdate.law.heat,
     arrested: lawUpdate.incidents.some((i) => i.kind === 'arrest'),
     newWitnesses: witnessedCrimes.reduce((n, c) => n + c.witnessCount, 0),
     takings: witnessedCrimes.flatMap((c) => (c.kind === 'vehicle-taken' ? [{ vehicleId: c.vehicleId, witnesses: c.witnessCount }] : [])),
-    tail: tailSight(scene, accepted.jobs, vehicles, nextProtagonist),
+    canSee: (vehicleId, at) => {
+      const car = vehicles.find((v) => v.id === vehicleId);
+      return car !== undefined && policeCanSee(scene.world, car, at);
+    },
   });
+  const jobCar = applyJobCar(jobTick, scene, state.tick, { vehicles, traffic, nextVehicleId });
   let law: LawState = { ...lawUpdate.law, money: lawUpdate.law.money + jobTick.earned };
   if (jobTick.alarm) {
     // The crew's job sets off an alarm: a caller describes the car they piled into.
@@ -823,7 +754,7 @@ export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerI
   }
   if (jobTick.heatPenalty > 0) law = addHeat(law, state.tick, nextProtagonist.position, jobTick.heatPenalty);
 
-  const newIncidents = [...accepted.incidents, ...lawUpdate.incidents, ...jobTick.incidents];
+  const newIncidents = [...took.incidents, ...lawUpdate.incidents, ...jobTick.incidents];
   const stats: NightStats = {
     ...state.stats,
     peakHeat: Math.max(state.stats.peakHeat, law.heat),
@@ -838,14 +769,14 @@ export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerI
     tick: state.tick + 1,
     rngState: rng,
     protagonist: nextProtagonist,
-    vehicles,
-    nextVehicleId,
-    traffic,
+    vehicles: jobCar.vehicles,
+    nextVehicleId: jobCar.nextVehicleId,
+    traffic: jobCar.traffic,
     pedestrians: walkers,
     nextPedestrianId,
     district: districtAt(scene.layout, nextProtagonist.position.x, nextProtagonist.position.z),
     interactHeld: input.interact,
-    pendingIncidents: [...state.pendingIncidents, ...accepted.incidents, ...witnessedCrimes, ...lawUpdate.incidents, ...jobTick.incidents],
+    pendingIncidents: [...state.pendingIncidents, ...took.incidents, ...witnessedCrimes, ...lawUpdate.incidents, ...jobTick.incidents],
     law,
     jobs: jobTick.jobs,
     reports,
@@ -863,6 +794,29 @@ export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerI
   const cleared = dismissed.size > 0 ? { ...stepped, vehicles: stepped.vehicles.filter((v) => !dismissed.has(v.id)) } : stepped;
   const populated = maintainPopulation(cleared, scene);
   return { ...populated, interaction: offerFor(populated, scene) };
+}
+
+/** Carry out what the Jobs decided for the Job car: park a new one, or hand a parked one to traffic. */
+function applyJobCar(
+  step: JobStep,
+  scene: PhysicsScene,
+  tick: number,
+  now: { vehicles: readonly VehicleState[]; traffic: readonly TrafficAgent[]; nextVehicleId: number },
+): { vehicles: readonly VehicleState[]; traffic: readonly TrafficAgent[]; nextVehicleId: number } {
+  let { vehicles, traffic, nextVehicleId } = now;
+  if (step.place) {
+    const { id, type, colour, position, heading } = step.place;
+    vehicles = [...vehicles, addVehicle(scene, { id, type, colour, owner: 'civilian', driver: null, taken: false }, { position, heading }, tick)];
+    nextVehicleId = Math.max(nextVehicleId, id + 1);
+  }
+  const setOff = step.setOff;
+  const car = setOff ? vehicles.find((v) => v.id === setOff.vehicleId) : undefined;
+  if (setOff && car) {
+    vehicles = vehicles.map((v) => (v.id === car.id ? { ...v, driver: 'traffic' as const } : v));
+    const checkpoint = { x: car.position.x, z: car.position.z, tick };
+    traffic = [...traffic, { vehicleId: car.id, edgeId: setOff.edgeId, nextEdgeId: setOff.nextEdgeId, waitingSince: null, cleared: false, checkpoint }];
+  }
+  return { vehicles, traffic, nextVehicleId };
 }
 
 /** What interact would do next tick: a service she is stopped at comes first, then a vehicle within reach. */

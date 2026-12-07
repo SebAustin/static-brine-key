@@ -45,6 +45,10 @@ A Job where the Protagonist takes a marked item or vehicle unseen and delivers i
 **Tail**:
 A Job where the Protagonist follows a target vehicle without being spotted.
 
+**Job car**:
+The vehicle a Job is about: a Snatch's marked car, which she must take, or a Tail's car, which she must follow unseen. A Getaway has none; the crew's ride is hers.
+_Avoid_: target vehicle, marked car (for both kinds)
+
 **Heat**:
 How actively the police are hunting the player right now, driven by what Witnesses have reported.
 _Avoid_: Wanted level, stars, notoriety

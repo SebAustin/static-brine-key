@@ -419,33 +419,6 @@ export function acceptJob(jobs: JobState, offerId: number, f: JobFacts): Accepte
   };
 }
 
-/**
- * A Snatch's marked car still waiting to be parked: the world parks it as soon as its kerb spot is
- * clear of other vehicles and of her, then calls `withJobVehicle`.
- */
-export function pendingTarget(jobs: JobState): { kind: 'snatch' | 'tail'; target: SnatchTarget } | null {
-  const active = jobs.active;
-  if (!active || active.vehicleId !== null || active.offer.kind === 'getaway') return null;
-  return { kind: active.offer.kind, target: active.offer.target };
-}
-
-/** A Tail's car that is parked and waiting for her to come near, or null. */
-export function tailWaiting(jobs: JobState): number | null {
-  const active = jobs.active;
-  if (active?.offer.kind !== 'tail' || active.setOff || active.vehicleId === null) return null;
-  return active.vehicleId;
-}
-
-/** The Tail's car has moved off: suspicion and the lost timer start counting. */
-export function withTailSetOff(jobs: JobState): JobState {
-  return jobs.active ? { ...jobs, active: { ...jobs.active, setOff: true } } : jobs;
-}
-
-/** Record the id the world gave the Snatch's marked car. */
-export function withJobVehicle(jobs: JobState, vehicleId: number): JobState {
-  return jobs.active ? { ...jobs, active: { ...jobs.active, vehicleId } } : jobs;
-}
-
 export interface JobTick extends JobFacts {
   readonly graph: RoadGraph;
   readonly heat: number;
