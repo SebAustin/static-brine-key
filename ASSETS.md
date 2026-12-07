@@ -30,7 +30,7 @@ Each track is a 32-bar loop played twice: an intro, a groove, the full band, the
 lead melody is written out from the track's seed by [`src/audio/score.ts`](src/audio/score.ts),
 so it is the same every time it plays.
 
-The ambient sound bed (surf, wind, traffic hum, insects, gulls, a ship's horn) is likewise synthesised in the browser by [`src/audio/ambience.ts`](src/audio/ambience.ts) from filtered noise and oscillators (Claude Code, ticket 22, 2026-12-07, MIT). No samples, recordings or model-generated audio are used.
+The ambient sound bed (surf, wind, traffic hum, insects, gulls, a ship's horn) is likewise synthesised in the browser by [`src/audio/ambience.ts`](src/audio/ambience.ts) from filtered noise and oscillators (Claude Code with Claude Fable 5.2, ticket 22, 2026-12-07, MIT). No samples, recordings or model-generated audio are used.
 
 The station sting (tuning static and a two-note chime) is synthesised in `music.ts` with the same
 licence.
@@ -67,7 +67,8 @@ rigging and animation for the characters. On 2026-12-06 we chose to build them i
 Generated models can replace these later: each type's model is created in one place.
 
 All rows: **Tool:** Claude Code (Claude Opus 5.5). **Plan:** Claude subscription. **Date:**
-2026-12-06. **Licence:** MIT.
+2026-12-06. **Licence:** MIT. The exceptions are the two rows marked ticket 21 and ticket 24
+(Surfaces and light, Landmarks): Claude Code (Claude Fable 5.2), 2026-12-07.
 
 | Asset | Files | Method |
 |---|---|---|

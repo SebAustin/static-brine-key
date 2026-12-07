@@ -18,6 +18,7 @@
     "handling": "tsx scripts/handling-report.ts",
     "bots": "tsx scripts/bots.ts",
     "perf": "tsx scripts/perf.ts",
+    "screenshots": "tsx scripts/screenshots.ts",
     "voice:record": "tsx --env-file=.env.local scripts/record-clips.ts"
   },
   "engines": {

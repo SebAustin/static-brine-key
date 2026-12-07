@@ -2,20 +2,41 @@
 
 **A crime caper on Brine Key, where the city talks back.**
 
-Static is a stylised low-poly 3D browser game built for the [Ultimate AI Game Hackathon](https://starfieldlabs.ai/ai-hackathons/ultimate-ai-game-hackathon). You play Rosa "Static" Quintero, a former late-night radio DJ with five Nights to repay a debt. Witnesses describe your car and clothes to the police, and the pirate station The Undertow narrates what you actually did.
+Static is a 3D browser game built for the [Ultimate AI Game Hackathon](https://starfieldlabs.ai/ai-hackathons/ultimate-ai-game-hackathon). You play Rosa "Static" Quintero, a former late-night radio DJ with five Nights to repay a debt on a Gulf Coast barrier island. Witnesses describe your car and clothes to the police, and the pirate station The Undertow narrates what you actually did.
 
-**▶ Play: https://static-brine-key.vercel.app** (desktop browser)
+**▶ Play: https://static-brine-key.vercel.app** (desktop browser, keyboard or gamepad, nothing to install)
 
-> **Status:** early build (ticket 24). Rosa drives, gets out on foot, and takes parked cars or carjacks stopped traffic on Brine Key, a Gulf Coast barrier island lit like a real town at night (a low orange sun, sodium street lamps, moonlit shadows), where traffic and pedestrians fill the streets around her. Anyone who sees a crime becomes a Witness and files a Report describing her car and clothes, sometimes wrongly. Police hunt that description: Heat rises, cruisers search and chase, and a box-in means an arrest and a fine. Respray shops and wardrobe stashes change her paint or clothes, so the Reports go stale and the trail goes cold. Green beams mark **Jobs**. In a **Getaway** she picks up a crew, shakes off the police their alarm brings, and reaches a drop-off. In a **Snatch** she steals a marked car, ideally unseen, and delivers it. In a **Tail** she follows a car to wherever it is going without being spotted. All three pay a clean-work bonus. Play runs over five 25-minute **Nights** to repay **The Debt** ($6,000). The island opens up as the Nights go on. Progress saves in the browser, and the story has two endings, followed by Free Nights. Each District has a **Landmark** you can steer by at night: Pelican Pier and its lit wheel off the Motel Strip, the shrimp docks in the Marina, the refinery flaring across the bay from the Causeway, and the stilt houses in the Backroads. Every Night has its own **Weather**, fixed by the seed: clear, thick haze, or a squall that passes through with rain and wet, shining roads. The island has its own sound under the radio: surf near the water, wind on the Causeway, the town's hum, insects in the Backroads, all muffled inside a car. During the Night the pirate station **The Undertow** plays its own music, and its host Dex Marlow breaks in after a Job, an arrest or an escape to comment on what she just did. Every dawn the **Dawn News** recaps the whole Night. Everything is voiced and subtitled: Dex, the news anchor and reporter, and Rosa, who opens the story, walks through the controls on the first Night and reacts to her big moments.
-
-| Action | Keyboard | Gamepad |
+| | | |
 |---|---|---|
-| Accelerate / walk | W / ↑ | Right trigger |
-| Brake, reverse / step back | S / ↓ | Left trigger |
-| Steer / turn | A D / ← → | Left stick |
-| Handbrake (drift) / sprint | Space | A or right bumper |
-| Get out, get in, take a vehicle | E | Y |
-| Map | M (Esc closes) | |
+| ![Pelican Pier at dusk](docs/screenshots/02-pelican-pier-dusk.jpg) | ![A squall over the Marina](docs/screenshots/04-squall.jpg) | ![The refinery from the Causeway](docs/screenshots/06-refinery-from-the-causeway.jpg) |
+| ![The Marina at night](docs/screenshots/03-marina-night.jpg) | ![The Dawn News](docs/screenshots/10-dawn-news.jpg) | ![The map](docs/screenshots/11-map.jpg) |
+
+All eleven pictures are in [docs/screenshots](docs/screenshots), and `pnpm screenshots` takes them again.
+
+## For judges
+
+| You are scoring | Where to look |
+|---|---|
+| **Gameplay** | [Play it](https://static-brine-key.vercel.app). One Night is 25 minutes; the first minute teaches the controls. [What is in the game](#what-is-in-the-game) lists everything. |
+| **Use of AI** | [How AI is used](#how-ai-is-used): every tool and model, what it did and where. In the game, a language model writes the news and the DJ's lines from what you actually did, and only that ([ADR-0006](docs/adr/0006-language-models-for-language-only.md)). |
+| **Technical execution** | [Testing](#testing), [Bot test runs](#bot-test-runs) and [Performance](#performance): 403 unit tests, 25 browser tests in three engines, 60 fps in every District. |
+| **Architecture and code** | [Architecture](#architecture), the seven [decision records](docs/adr/), the [glossary](GLOSSARY.md) the code is named from, and the [spec and tickets](.scratch/static/) the game was built against. |
+
+The game needs no AI service to be judged: with the service down or over its spending cap, pre-written lines take over and it plays the same ([ADR-0002](docs/adr/0002-live-ai-behind-capped-server-with-fallback.md)). Add `?ai=off` to see that.
+
+Every generated or code-built asset is in the [asset ledger](ASSETS.md) with its tool, date, licence and method.
+
+## What is in the game
+
+- **A Night of crime.** Rosa drives, gets out on foot, and takes parked cars or carjacks stopped traffic. Four vehicle types handle differently and take damage.
+- **Witnesses and Reports.** Anyone who sees a crime becomes a Witness and files a Report describing her car and clothes, sometimes wrongly.
+- **Heat and police.** Police hunt that description: Heat rises, cruisers search and chase, and a box-in means an arrest and a fine. There are no guns ([ADR-0004](docs/adr/0004-no-firearms.md)).
+- **Going cold.** Respray shops and wardrobe stashes change her paint or clothes, so the Reports go stale and the trail goes cold.
+- **Jobs.** Green beams mark them. In a **Getaway** she collects a crew and shakes off the police. In a **Snatch** she steals a marked car, ideally unseen. In a **Tail** she follows a car without being spotted. All three pay a clean-work bonus.
+- **Five Nights and The Debt.** She has five 25-minute Nights to repay $6,000. Districts open up as the Nights go on, progress saves in the browser, and there are two endings, followed by Free Nights.
+- **The city talks back.** The Undertow plays its own music, and its host Dex Marlow breaks in after a Job, an arrest or an escape to comment on what she just did. Every dawn the Dawn News recaps the whole Night. Everything is voiced and subtitled.
+- **A place.** Brine Key is modelled on a Gulf Coast barrier town: sodium street lamps, moonlit shadows, a Landmark in every District, seeded Weather with haze and squalls, and an ambient sound bed of surf, wind and insects.
+- **Settings.** Remappable keys and gamepad buttons, five volume sliders, three graphics qualities, all usable from the keyboard alone.
 
 ## Play locally
 
@@ -41,7 +62,7 @@ Open the printed URL. Add `?seed=123` to the URL for a repeatable Night, or `?ai
 | Pause | Esc or P | Start |
 
 **Settings** open from the title screen and the pause menu, and work from the keyboard alone. They are saved in the browser:
-- **Volume:** music, Broadcasts (Dex and the Dawn News), effects, and Rosa.
+- **Volume:** music, Broadcasts (Dex and the Dawn News), effects, Rosa, and ambience.
 - **Graphics quality:** Low, Medium or High.
 - **Controls:** remap any key or gamepad button. Escape always pauses and always backs out of a menu, so it can't be reassigned.
 
@@ -58,6 +79,8 @@ The Night pauses when the tab is hidden.
 | `pnpm test:e2e` | Browser smoke tests (Playwright) against the production build |
 | `pnpm check` | Everything above, as CI runs it |
 | `pnpm handling` | Print the hatchback's acceleration, braking and drift numbers, for tuning |
+| `pnpm bots` | Scripted bots play whole five-Night campaigns and check invariants every tick (see Bot test runs) |
+| `pnpm screenshots` | Take the screenshot suite again, against a running `pnpm preview` |
 | `pnpm perf` | Measure frame rate, frame work and draw calls in each District at peak Heat, and the download before the first frame, against a running `pnpm preview` (see Performance) |
 
 ## Architecture
@@ -180,13 +203,47 @@ On the way, the bots found two real bugs, now fixed and covered by tests:
 
 ## How AI is used
 
-This table grows as the build progresses. The hackathon requires it.
+AI did two different jobs: it built the game, and it speaks inside it.
 
-| Tool / model | What it did |
-|---|---|
-| Claude Code (Claude Opus 5.5) | Design interview, glossary, ADRs, spec and tickets. Wrote the simulation core, renderer, tests and CI (ticket 01), the arcade vehicle model, gamepad input and chase camera (ticket 02), the Brine Key generator, island renderer and maps (ticket 03), on-foot play, vehicle types, damage and parking (ticket 04), the road graph, traffic AI and pedestrians (ticket 05), Witnesses, Reports and ramming (ticket 06), Heat, police AI and arrests (ticket 07), respray shops, wardrobe stashes and stale Reports (ticket 08), the Job framework and Getaway (ticket 09), the Snatch (ticket 10), the Tail (ticket 11), Nights, The Debt, unlocks, saves and endings (ticket 12), the bot test runs that found and fixed two game bugs (ticket 13), the Dawn News endpoint, its guardrails, fallback lines and screen (ticket 14), The Undertow: Dex Marlow's segments, their pacing and fallbacks, and six tracks composed in code (ticket 15), and the voices: the signed, cached speech endpoint, the clip recorder, the voice fallbacks, the story intro and primer (ticket 16), and the art pass: toon shading, the Night colour grade, the vehicles, the rigged and animated people, each District's façades and props and its landmark, all built in code (ticket 17; see `ASSETS.md`), and settings and accessibility: remappable controls, volumes, graphics quality, the pause menu (ticket 18), and the grounded look that replaced toon shading: physically based surfaces, shadows, tone mapping, the sky, street lamps and the Gulf Coast palette (ticket 21), the ambient sound bed, synthesised in the browser (ticket 22), Weather: seeded haze and squalls, rain, wet roads and their place in the Broadcasts (ticket 23), and the four Landmarks and the voices' local colour (ticket 24). Tuned handling against a scripted handling report |
-| ElevenLabs Flash v2.5 via Vercel AI Gateway | Recorded the 32 fixed voice clips (Rosa, the anchor, Dex), and voices live Broadcast lines in the game through `/api/speech` |
-| Claude Haiku 5.5 via Vercel AI Gateway (in the game) | Writes each dawn's Dawn News and Dex Marlow's in-Night segments from that Night's Incidents, through the Broadcast endpoint. It writes words only and never decides anything in the game (ADR-0006) |
+### Building the game
+
+| Tool | Model | What it did | Where |
+|---|---|---|---|
+| Claude Code | Claude Opus 5.5 | The design interview that produced the glossary, the first six decision records, the spec and the tickets. | [GLOSSARY.md](GLOSSARY.md), [docs/adr](docs/adr/), [.scratch/static](.scratch/static/) |
+| Claude Code | Claude Opus 5.5 | The simulation core: driving, on-foot play, traffic, pedestrians, Witnesses and Reports, Heat and police, respray and wardrobe, the three Jobs, Nights, The Debt, saves and endings (tickets 01 to 12). | [src/sim](src/sim/), [tests/sim](tests/sim/) |
+| Claude Code | Claude Opus 5.5 | The bot test runs, which found and fixed two game bugs (ticket 13). | [src/bots](src/bots/), [scripts/bots.ts](scripts/bots.ts) |
+| Claude Code | Claude Opus 5.5 | The Broadcast and speech endpoints, their guardrails and spending cap, the pre-written fallback lines, and six music tracks composed as data (tickets 14 to 16). | [src/broadcast](src/broadcast/), [api](api/), [src/audio](src/audio/) |
+| Claude Code | Claude Opus 5.5 | The art pass (vehicles, rigged and animated people, façades, props), settings and accessibility, and the performance pass (tickets 17 to 19). | [src/render](src/render/), [src/ui](src/ui/), [scripts/perf.ts](scripts/perf.ts) |
+| Claude Code | Claude Fable 5.2 | A second design interview that chose the real-world model for Brine Key and the grounded look, then built it: physically based lighting and shadows, the ambient sound bed, Weather, the Landmarks and the voices' local colour, and this submission kit (tickets 20 to 24). | [ADR-0007](docs/adr/0007-grounded-look-over-toon-shading.md), [src/render](src/render/), [src/audio/ambience.ts](src/audio/ambience.ts), [src/sim/weather.ts](src/sim/weather.ts) |
+| Claude Code subagents | Claude Opus 5.5, Claude Fable 5.2 | An independent review of a ticket's diff before it shipped, recorded from ticket 07 onward with what the review found. | "Review fixes" or "Found in review" in the files under [.scratch/static/issues](.scratch/static/issues/) |
+| ElevenLabs, through Vercel AI Gateway | Flash v2.5 | Recorded the 32 fixed voice clips (Rosa, the anchor, Dex). | [public/voice](public/voice/), [scripts/record-clips.ts](scripts/record-clips.ts), [ASSETS.md](ASSETS.md) |
+
+The 32 voice clips are the only generated files. No image, 3D model, music or sound effect was generated: vehicles, people, buildings, Landmarks, music and ambient sound are all built or synthesised in code. The asset ledger says how.
+
+### Inside the game
+
+| Tool | Model | What it does | Where |
+|---|---|---|---|
+| Vercel AI Gateway | Claude Haiku 5.5 | Writes each dawn's Dawn News and Dex Marlow's in-Night segments from that Night's Incidents. It writes words only and never decides anything in the game ([ADR-0006](docs/adr/0006-language-models-for-language-only.md)). | [src/broadcast/handler.ts](src/broadcast/handler.ts), [api/broadcast.ts](api/broadcast.ts) |
+| Vercel AI Gateway | ElevenLabs Flash v2.5 | Speaks the live Broadcast lines. | [src/broadcast/speech.ts](src/broadcast/speech.ts), [api/speech.ts](api/speech.ts) |
+
+How the live lines are kept honest:
+- **Only facts go in.** The request carries enums and numbers taken from the Night's Incident log, never free text, and the server validates every field.
+- **Every line is checked coming out:** length, speakers, banned words (profanity, weapons, real brands and places), and any number not in the facts. A line that fails is replaced by a pre-written one.
+- **Spending is capped** at the gateway, and a capped, slow or failed call falls back the same way ([ADR-0002](docs/adr/0002-live-ai-behind-capped-server-with-fallback.md), [ADR-0003](docs/adr/0003-vercel-and-ai-gateway.md)).
+
+## Testing
+
+| What | How much | Run it |
+|---|---|---|
+| Unit tests | 403 tests in 47 files; the simulation core is covered at 97.7% of statements against a required 80% | `pnpm test`, `pnpm test:coverage` |
+| Architecture test | The simulation may not import presentation code or read the clock, the DOM or unseeded randomness | [tests/architecture.test.ts](tests/architecture.test.ts) |
+| Browser tests | 25 tests against the production build, passing in Chromium, WebKit and Firefox | `pnpm test:e2e`, `E2E_BROWSERS=chromium,webkit,firefox pnpm test:e2e` |
+| Bot test runs | Scripted bots play five-Night campaigns with invariants checked every tick | `pnpm bots` (see Bot test runs) |
+| Performance | Frame rate, CPU work and draw calls per District at peak Heat | `pnpm perf` (see Performance) |
+| CI | Every push runs the full check in Chromium, plus the settings tests in WebKit and Firefox | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
+
+After every deploy the browser suite is also run against the live site in all three engines.
 
 ## Performance
 
@@ -215,7 +272,7 @@ Draw calls and triangles roughly doubled with ticket 21: the sun and moon's shad
 - **Draw calls in this pass:** in the Motel Strip they fell from 288 to 165. Roads are now one mesh per surface and water one mesh. Each car's head and tail lights are one unlit mesh. People beyond 40 m are a single baked mesh instead of a 9-part rig.
 - **Caveat:** the M1 Max's GPU is integrated, but much stronger than most laptops' integrated graphics. The stress test's headroom suggests 1080p at Medium holds on weaker GPUs, and the Low preset roughly halves the pixels again. Neither has been measured on such a machine.
 
-**Browsers:** the full browser suite (21 tests) passes in Chromium, WebKit and Firefox, run locally with `E2E_BROWSERS=chromium,webkit,firefox pnpm test:e2e`. CI runs Chromium.
+**Browsers:** the full browser suite (25 tests) passes in Chromium, WebKit and Firefox, run locally and against the live site with `E2E_BROWSERS=chromium,webkit,firefox pnpm test:e2e`. CI runs all of it in Chromium and the settings tests in WebKit and Firefox.
 
 ## Licence
 
