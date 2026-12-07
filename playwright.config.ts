@@ -28,7 +28,7 @@ export default defineConfig({
       name: 'firefox',
       use: {
         ...devices['Desktop Firefox'],
-        // Headless Firefox on a GPU-less runner refuses WebGL: force it on (Mesa's software renderer).
+        // On a GPU-less runner Firefox may blocklist Mesa's software GL: force WebGL on (CI also runs it headed, under xvfb).
         launchOptions: { firefoxUserPrefs: { 'webgl.force-enabled': true, 'webgl.disabled': false } },
       },
     },

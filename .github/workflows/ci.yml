@@ -52,7 +52,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps webkit firefox
-      - run: pnpm test:e2e e2e/settings.spec.ts
+      # Headless Firefox on Linux has no GL driver at all; headed under a virtual display it uses Mesa.
+      - run: xvfb-run --auto-servernum pnpm test:e2e e2e/settings.spec.ts --headed
         env:
           E2E_BROWSERS: webkit,firefox
       - uses: actions/upload-artifact@v4
