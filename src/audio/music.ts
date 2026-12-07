@@ -1,4 +1,5 @@
 import { barEvents, barSeconds, LOOP_BARS, STEPS_PER_BAR, type NoteEvent } from './score';
+import { gainFor, mixer } from './mixer';
 import { TRACKS, type Track } from './tracks';
 
 /**
@@ -18,6 +19,8 @@ export interface Radio {
   duck(on: boolean): void;
   /** A burst of station static: Dex is breaking in. */
   sting(): void;
+  /** Hold everything (the pause menu, a hidden tab) or carry on. */
+  pause(on: boolean): void;
   /** Called with each track as it starts. */
   onTrack(listener: (track: Track) => void): void;
   dispose(): void;
@@ -35,6 +38,9 @@ export function createRadio(startTrack = Math.floor(Math.random() * TRACKS.lengt
   let context: AudioContext | null = null;
   let music: GainNode | null = null;
   let duckGain: GainNode | null = null;
+  /** The station sting and any other sound effect: the Effects channel. */
+  let effects: GainNode | null = null;
+  let paused = false;
   let echo: DelayNode | null = null;
   let noise: AudioBuffer | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
@@ -43,10 +49,18 @@ export function createRadio(startTrack = Math.floor(Math.random() * TRACKS.lengt
   let bar = 0;
   let nextBarTime = 0;
   const listeners: ((track: Track) => void)[] = [];
+  const musicLevel = (): number => (musicOn ? MUSIC_LEVEL * gainFor(mixer.volumes.music) : 0);
+  const stopListening = mixer.onChange((volumes) => {
+    if (!context || !music || !effects) return;
+    music.gain.setTargetAtTime(musicLevel(), context.currentTime, 0.05);
+    effects.gain.setTargetAtTime(gainFor(volumes.effects), context.currentTime, 0.05);
+  });
 
   const build = (ctx: AudioContext): void => {
     // Music → duck → a gentle "radio" low-pass → compressor → speakers.
-    music = new GainNode(ctx, { gain: musicOn ? MUSIC_LEVEL : 0 });
+    music = new GainNode(ctx, { gain: musicLevel() });
+    effects = new GainNode(ctx, { gain: gainFor(mixer.volumes.effects) });
+    effects.connect(ctx.destination);
     duckGain = new GainNode(ctx, { gain: 1 });
     const radioTone = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 7000, Q: 0.5 });
     const glue = new DynamicsCompressorNode(ctx, { threshold: -18, ratio: 3 });
@@ -154,29 +168,36 @@ export function createRadio(startTrack = Math.floor(Math.random() * TRACKS.lengt
         nextBarTime = context.currentTime + 0.1;
         timer = setInterval(schedule, TICK_MS);
       }
-      void context.resume();
+      if (paused) context.suspend().catch(() => undefined);
+      else context.resume().catch(() => undefined);
     },
     setMusic(on) {
       musicOn = on;
-      if (context && music) music.gain.setTargetAtTime(on ? MUSIC_LEVEL : 0, context.currentTime, 0.1);
+      if (context && music) music.gain.setTargetAtTime(musicLevel(), context.currentTime, 0.1);
+    },
+    pause(on) {
+      paused = on;
+      if (!context) return;
+      // Suspending the audio clock holds the scheduler too: it plans against currentTime.
+      (on ? context.suspend() : context.resume()).catch(() => undefined);
     },
     duck(on) {
       if (context && duckGain) duckGain.gain.setTargetAtTime(on ? DUCKED_LEVEL : 1, context.currentTime, 0.15);
     },
     sting() {
       const ctx = context;
-      if (!ctx || !music || !noise) return;
+      if (!ctx || !effects || !noise) return;
       // Tuning static, then a two-note station chime: KBRN 66.6.
       const at = ctx.currentTime + 0.02;
       const source = new AudioBufferSourceNode(ctx, { buffer: noise });
       const sweep = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 600, Q: 2 });
       sweep.frequency.exponentialRampToValueAtTime(4000, at + 0.5);
-      source.connect(sweep).connect(envelope(ctx, at, at + 0.6, 0.25, 0.05)).connect(ctx.destination);
+      source.connect(sweep).connect(envelope(ctx, at, at + 0.6, 0.25, 0.05)).connect(effects);
       source.start(at);
       source.stop(at + 0.7);
       for (const [midi, offset] of [[76, 0.55], [83, 0.75]] as const) {
         const osc = new OscillatorNode(ctx, { type: 'sine', frequency: frequency(midi) });
-        osc.connect(envelope(ctx, at + offset, at + offset + 0.4, 0.15)).connect(ctx.destination);
+        osc.connect(envelope(ctx, at + offset, at + offset + 0.4, 0.15)).connect(effects);
         osc.start(at + offset);
         osc.stop(at + offset + 0.45);
       }
@@ -185,6 +206,7 @@ export function createRadio(startTrack = Math.floor(Math.random() * TRACKS.lengt
       listeners.push(listener);
     },
     dispose() {
+      stopListening();
       if (timer) clearInterval(timer);
       void context?.close();
       context = null;

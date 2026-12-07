@@ -22,6 +22,8 @@ export interface Station {
   readonly log: readonly Incident[];
   /** Dawn: take everyone off the air and keep the music low under the Dawn News. */
   dawn(): void;
+  /** The pause menu (or a hidden tab): hold the music and cut the line being spoken. */
+  pause(on: boolean): void;
 }
 
 export interface StationOptions {
@@ -96,6 +98,10 @@ export function tuneIn(options: StationOptions): Station {
     },
     get log() {
       return undertow.log;
+    },
+    pause(on) {
+      radio.pause(on);
+      voice.pause(on);
     },
     dawn() {
       live = false;

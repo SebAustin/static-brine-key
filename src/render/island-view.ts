@@ -163,6 +163,8 @@ const PROP_SHAPES: Readonly<Record<PropKind, () => BufferGeometry>> = {
 
 export interface IslandView {
   readonly root: Group;
+  /** Show or hide the District kits' props (the low graphics quality hides them). */
+  showProps(visible: boolean): void;
   /** Follow the Night: windows, neon and landmarks glow by `grade.glow`. */
   update(time: number, grade: Grade): void;
 }
@@ -206,11 +208,13 @@ export function createIslandView(layout: WorldLayout): IslandView {
 
   // Every façade prop of one kind is one instanced mesh; neon glows unlit, so it reads at night.
   const props = districtProps(layout);
+  const propLayer = new Group();
+  root.add(propLayer);
   const neonMaterial = new MeshBasicMaterial({ color: '#ffffff' });
   const kinds = [...new Set(props.map((p) => p.kind))];
   kinds.forEach((kind) => {
     const items: Prop[] = props.filter((p) => p.kind === kind);
-    root.add(instanced(PROP_SHAPES[kind](), kind === 'neon' ? neonMaterial : toon('#ffffff'), items));
+    propLayer.add(instanced(PROP_SHAPES[kind](), kind === 'neon' ? neonMaterial : toon('#ffffff'), items));
   });
 
   // Pines: a trunk and two stacked cones, each tree a little different.
@@ -254,6 +258,9 @@ export function createIslandView(layout: WorldLayout): IslandView {
 
   return {
     root,
+    showProps(visible) {
+      propLayer.visible = visible;
+    },
     update(time, grade) {
       facades.forEach((facade) => facade.setGlow(grade.glow));
       neonMaterial.color.setScalar(0.35 + 0.65 * grade.glow);

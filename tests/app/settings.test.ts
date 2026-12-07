@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, loadSettings, SETTINGS_KEY, storeSettings, withUrlOverrides } from '../../src/app/settings';
+import {
+  DEFAULT_SETTINGS,
+  DEFAULT_VOLUMES,
+  loadSettings,
+  readSettings,
+  SETTINGS_KEY,
+  storeSettings,
+  withUrlOverrides,
+} from '../../src/app/settings';
+import { assignKey, DEFAULT_KEYS, DEFAULT_PAD } from '../../src/input/bindings';
 
 function memory(initial: Record<string, string> = {}) {
   const items = new Map(Object.entries(initial));
@@ -11,24 +20,44 @@ function memory(initial: Record<string, string> = {}) {
 }
 
 describe('settings', () => {
-  it('start with Broadcasts and music on, and remember a change', () => {
+  it('start with Broadcasts and music on at default volumes, and remember every change', () => {
     const storage = memory();
     expect(loadSettings(storage)).toEqual(DEFAULT_SETTINGS);
-    storeSettings(storage, { broadcasts: false, music: true });
-    expect(loadSettings(storage)).toEqual({ broadcasts: false, music: true });
+    const changed = {
+      ...DEFAULT_SETTINGS,
+      broadcasts: false,
+      volume: { ...DEFAULT_VOLUMES, music: 0.25, rosa: 0 },
+      quality: 'low' as const,
+      keys: assignKey(DEFAULT_KEYS, 'interact', 0, 'KeyF'),
+    };
+    storeSettings(storage, changed);
+    expect(loadSettings(storage)).toEqual(changed);
   });
 
-  it('fall back to the defaults for anything unreadable', () => {
+  it('fall back field by field for anything unreadable', () => {
     expect(loadSettings(memory({ [SETTINGS_KEY]: 'not json' }))).toEqual(DEFAULT_SETTINGS);
-    expect(loadSettings(memory({ [SETTINGS_KEY]: '{"broadcasts":"no","music":false}' }))).toEqual({ broadcasts: true, music: false });
+    expect(readSettings({ broadcasts: 'no', music: false })).toEqual({ ...DEFAULT_SETTINGS, music: false });
+    // Volumes are clamped to 0..1; a bad one falls back alone.
+    expect(readSettings({ volume: { music: 3, broadcasts: -1, effects: 'loud' } }).volume).toEqual({ music: 1, broadcasts: 0, effects: DEFAULT_VOLUMES.effects, rosa: DEFAULT_VOLUMES.rosa });
+    expect(readSettings({ quality: 'ultra' }).quality).toBe('medium');
+    // A broken binding falls back to that action's default; Escape can never be stored as one.
+    const keys = readSettings({ keys: { throttle: ['KeyI', null], brake: 'S', map: ['Escape', null] } }).keys;
+    expect(keys.throttle).toEqual(['KeyI', null]);
+    expect(keys.brake).toEqual(DEFAULT_KEYS.brake);
+    expect(keys.map).toEqual(DEFAULT_KEYS.map);
+    const pad = readSettings({ pad: { pause: { kind: 'button', index: 4 }, map: null, brake: { kind: 'axis', index: 1 } } }).pad;
+    expect(pad.pause).toEqual({ kind: 'button', index: 4 });
+    expect(pad.map).toBeNull();
+    expect(pad.brake).toEqual(DEFAULT_PAD.brake);
     const refusing = { ...memory(), getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('full'); } };
     expect(loadSettings(refusing)).toEqual(DEFAULT_SETTINGS);
     expect(() => storeSettings(refusing, DEFAULT_SETTINGS)).not.toThrow();
   });
 
-  it('can be turned off for one visit from the URL', () => {
-    expect(withUrlOverrides(DEFAULT_SETTINGS, '?broadcasts=off')).toEqual({ broadcasts: false, music: true });
-    expect(withUrlOverrides(DEFAULT_SETTINGS, '?music=off&seed=3')).toEqual({ broadcasts: true, music: false });
-    expect(withUrlOverrides({ broadcasts: false, music: false }, '')).toEqual({ broadcasts: false, music: false });
+  it('can be turned off for one visit from the URL, leaving the rest alone', () => {
+    expect(withUrlOverrides(DEFAULT_SETTINGS, '?broadcasts=off')).toEqual({ ...DEFAULT_SETTINGS, broadcasts: false });
+    expect(withUrlOverrides(DEFAULT_SETTINGS, '?music=off&seed=3')).toEqual({ ...DEFAULT_SETTINGS, music: false });
+    const quiet = { ...DEFAULT_SETTINGS, broadcasts: false, music: false };
+    expect(withUrlOverrides(quiet, '')).toEqual(quiet);
   });
 });

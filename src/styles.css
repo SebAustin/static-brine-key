@@ -546,3 +546,64 @@ html, body {
   text-align: center;
   background: #0f2a3a;
 }
+
+/* Settings: sound, graphics and controls in one scrollable card. */
+.screen .card.settings {
+  width: min(44rem, 100%);
+  max-height: calc(100dvh - 2 * var(--space-edge));
+  overflow-y: auto;
+  /* Opened over the title or the pause menu: nothing behind should show through. */
+  background: rgb(15 42 58 / 98%);
+  overscroll-behavior: contain;
+}
+.screen fieldset {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0.3rem 0 0;
+  padding: 0.8rem 1rem 1rem;
+  border: 1px solid rgb(255 244 236 / 22%);
+  border-radius: 10px;
+}
+.screen legend,
+.screen h3 {
+  padding: 0 0.35rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--colour-teal);
+}
+.screen h3 { margin: 0.9rem 0 0.3rem; padding: 0; }
+.screen .slider {
+  display: grid;
+  grid-template-columns: minmax(9rem, 1fr) 2fr 3.2rem;
+  align-items: center;
+  gap: 0.8rem;
+}
+.screen output { font-variant-numeric: tabular-nums; text-align: right; color: #ffd6a5; }
+.screen input[type='range'] { width: 100%; accent-color: var(--colour-accent); }
+.screen .choice { display: flex; gap: 0.6rem; align-items: baseline; }
+.screen input[type='radio'] { accent-color: var(--colour-accent); }
+.screen input:focus-visible { outline: 3px solid var(--colour-teal); outline-offset: 3px; }
+.screen .hint { margin: 0.2rem 0 0; font-size: 0.85rem; opacity: 0.8; min-height: 1.2em; }
+.screen .table-wrap { overflow-x: auto; }
+.screen table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.screen th, .screen td { padding: 0.3rem 0.4rem; text-align: left; }
+.screen thead th { font-size: 0.7rem; letter-spacing: 0.16em; text-transform: uppercase; opacity: 0.75; }
+.screen tbody th { font-weight: 400; }
+.screen tbody tr + tr { border-top: 1px solid rgb(255 244 236 / 10%); }
+.screen .note { font-size: 0.75rem; opacity: 0.7; }
+.screen button.bind {
+  min-width: 5.5rem;
+  padding: 0.3rem 0.7rem;
+  font-size: 0.85rem;
+  background: rgb(255 244 236 / 8%);
+  color: var(--colour-ink);
+  border: 2px solid rgb(255 244 236 / 30%);
+  border-radius: 8px;
+}
+.screen button.bind:hover:not(:disabled) { border-color: var(--colour-accent); }
+
+@media (max-width: 30rem) {
+  .screen .slider { grid-template-columns: 1fr 3.2rem; }
+  .screen .slider label { grid-column: 1 / -1; }
+}

@@ -3,13 +3,15 @@ import { advanceClock } from './app/fixed-step';
 import { clearSave, loadSave, storeSave } from './app/save-store';
 import { loadSettings, storeSettings, withUrlOverrides, type Settings } from './app/settings';
 import { tuneIn } from './app/station';
+import { mixer } from './audio/mixer';
 import { createVoice } from './audio/voice';
 import { lineItem, narrate } from './ui/narration';
 import { INTRO } from './voice/script';
 import { requestBroadcast, toWire } from './broadcast/client';
 import type { BroadcastResponse } from './broadcast/lines';
 import type { UndertowTrigger, WireIncident } from './broadcast/request';
-import { combineInputs, readConnectedGamepads } from './input/gamepad';
+import { combineInputs, connectedPads, padHolds, readConnectedGamepads } from './input/gamepad';
+import { keysFor, type Action } from './input/bindings';
 import { createKeyboardInput } from './input/keyboard';
 import { createWorldView } from './render/scene';
 import {
@@ -34,6 +36,8 @@ import { moneyLabel } from './ui/heat-meter';
 import { createHud } from './ui/hud';
 import { createIslandMaps } from './ui/island-map';
 import { debtLabel, repayable, summaryRows, upgradeOffer } from './ui/night-panel';
+import { trapTab } from './ui/focus';
+import { createSettingsScreen } from './ui/settings-screen';
 
 declare global {
   interface Window {
@@ -43,6 +47,9 @@ declare global {
       readonly dawn: () => void;
       /** Cue an Undertow segment as if a milestone had just happened. */
       readonly cue: (trigger: UndertowTrigger) => void;
+      /** What the last frame cost (draw calls, pixel ratio): the settings tests compare qualities. */
+      readonly stats: () => { readonly calls: number; readonly pixelRatio: number };
+      readonly paused: () => boolean;
     };
   }
 }
@@ -80,8 +87,32 @@ function readGrade(): { gradeAt?: number } {
   return Number.isFinite(value) && value >= 0 && value <= 1 ? { gradeAt: value } : {};
 }
 
-/** Broadcasts and music, as chosen on the title screen (and overridable from the URL). */
-let settings: Settings = withUrlOverrides(loadSettings(localStorage), window.location.search);
+/**
+ * The player's settings as chosen (`chosen`, what the settings screen shows and edits) and as in
+ * force this visit (`settings`: Broadcasts and music overridable from the URL). Both live in
+ * memory, so the game keeps every change even when the browser won't store it (private mode).
+ */
+let chosen: Settings = loadSettings(localStorage);
+let settings: Settings = withUrlOverrides(chosen, window.location.search);
+mixer.set(settings.volume);
+
+/** Hooks a running Night registers so a settings change reaches it at once. */
+const nightHooks: { applyQuality?: ((s: Settings) => void) | undefined } = {};
+
+/** Store a settings change and apply it everywhere: volumes, bindings and graphics at once. */
+function saveSettings(next: Settings): void {
+  chosen = next;
+  storeSettings(localStorage, next);
+  settings = withUrlOverrides(next, window.location.search);
+  mixer.set(settings.volume);
+  nightHooks.applyQuality?.(settings);
+}
+
+const settingsScreen = createSettingsScreen(document, {
+  load: () => chosen,
+  save: saveSettings,
+  pads: () => connectedPads(navigator),
+});
 
 /** `?ai=off`: never call the Broadcast endpoint (pre-written lines only), for tests and offline play. */
 const aiDisabled = new URLSearchParams(window.location.search).get('ai') === 'off';
@@ -274,7 +305,8 @@ async function playNight({ save, seed, spawn, persist }: NightOptions): Promise<
   // The island as it stands tonight (closed Districts barricaded): the same object the simulation uses.
   const layout = nightLayout(brineKey(), unlocksFor(save.night));
   const sim = createSimulation({ seed, save, layout, ...(spawn ? { spawn } : {}) });
-  const view = createWorldView(canvas, layout, readGrade());
+  const view = createWorldView(canvas, layout, { ...readGrade(), quality: settings.quality });
+  nightHooks.applyQuality = (s) => view.setQuality(s.quality);
   // The Undertow: music, and Dex Marlow breaking in at milestones (subtitled).
   const station = tuneIn({
     night: save.night,
@@ -286,13 +318,84 @@ async function playNight({ save, seed, spawn, persist }: NightOptions): Promise<
   });
   const hud = createHud(document.body);
   const maps = createIslandMaps(layout, minimap, fullMap);
+  const keyboard = createKeyboardInput(window, () => settings.keys);
+  const pauseScreen = element('#pause');
+  const quit = element<HTMLButtonElement>('[data-pause="quit"]');
+  let paused = false;
+  let quitArmed = false;
+
+  const pause = (reason: string): void => {
+    if (paused || !running) return;
+    paused = true;
+    keyboard.clear();
+    station.pause(true);
+    if (maps.isFullMapOpen) maps.toggleFullMap();
+    element('[data-pause="reason"]').textContent = reason;
+    quitArmed = false;
+    quit.textContent = 'Quit to title';
+    pauseScreen.hidden = false;
+    element<HTMLButtonElement>('[data-pause="resume"]').focus();
+  };
+  const resume = (): void => {
+    if (!paused) return;
+    paused = false;
+    pauseScreen.hidden = true;
+    keyboard.clear();
+    station.pause(false);
+    // The paused time is not simulated: the next frame starts from now.
+    lastTime = performance.now();
+  };
+  element<HTMLButtonElement>('[data-pause="resume"]').onclick = resume;
+  element<HTMLButtonElement>('[data-pause="settings"]').onclick = (event) => settingsScreen.open(event.currentTarget as HTMLElement);
+  quit.onclick = () => {
+    // Two presses: tonight's progress is lost.
+    if (!quitArmed) {
+      quitArmed = true;
+      quit.textContent = "Press again: tonight's progress is lost";
+      return;
+    }
+    window.location.assign(window.location.pathname + window.location.search);
+  };
+
+  const isKey = (action: Action, code: string): boolean => keysFor(settings.keys, action).includes(code);
+  // A key pressed before tonight began (the Escape that skipped the intro and started the Night)
+  // can still be on its way up the page: it must not pause the Night it started.
+  const startedAt = performance.now();
   window.addEventListener('keydown', (event) => {
-    // While a screen (summary, ending) is up, the map keys belong to it, not the game.
-    if (event.repeat || document.querySelector('.screen:not([hidden])')) return;
-    if (event.code === 'KeyM' && !event.metaKey && !event.ctrlKey) maps.toggleFullMap();
-    if (event.code === 'Escape' && maps.isFullMapOpen) maps.toggleFullMap();
+    if (event.timeStamp < startedAt) return;
+    if (event.repeat || event.metaKey || event.ctrlKey || event.altKey || settingsScreen.isOpen) return;
+    if (paused) {
+      if (event.code === 'Escape' || isKey('pause', event.code)) {
+        event.preventDefault();
+        resume();
+      } else if (trapTab(pauseScreen, event, document.activeElement)) event.preventDefault();
+      return;
+    }
+    // While a screen (summary, ending) is up, the map and pause keys belong to it, not the game.
+    if (document.querySelector('.screen:not([hidden])')) return;
+    if (event.code === 'Escape' && maps.isFullMapOpen) {
+      maps.toggleFullMap();
+      return;
+    }
+    if (isKey('map', event.code)) maps.toggleFullMap();
+    else if (isKey('pause', event.code)) {
+      event.preventDefault();
+      pause('The Night is on hold.');
+    }
   });
-  const keyboard = createKeyboardInput(window);
+  // A hidden tab pauses the Night, and the menu is waiting when the player comes back.
+  const onHidden = (): void => {
+    if (document.visibilityState === 'hidden') pause('Paused while you were away.');
+  };
+  document.addEventListener('visibilitychange', onHidden);
+  /** Gamepad buttons for the page's own actions: pressed this frame and not the last. */
+  const padWas: Partial<Record<Action, boolean>> = {};
+  const padPressed = (action: Action): boolean => {
+    const now = padHolds(connectedPads(navigator), settings.pad, action);
+    const edge = now && !padWas[action];
+    padWas[action] = now;
+    return edge;
+  };
 
   const fit = (): void => view.resize(window.innerWidth, window.innerHeight);
   window.addEventListener('resize', fit);
@@ -303,6 +406,8 @@ async function playNight({ save, seed, spawn, persist }: NightOptions): Promise<
     snapshot: () => sim.snapshot(),
     dawn: () => void (dawnForced = true),
     cue: (trigger: UndertowTrigger) => station.cue(sim.snapshot().tick, trigger),
+    stats: () => view.stats(),
+    paused: () => paused,
   });
 
   let previous = sim.snapshot();
@@ -312,8 +417,10 @@ async function playNight({ save, seed, spawn, persist }: NightOptions): Promise<
 
   const endTheNight = (): void => {
     running = false;
-    // The next Night draws with a renderer of its own: free this one's GPU memory and listener.
+    // The next Night draws with a renderer of its own: free this one's GPU memory and listeners.
     window.removeEventListener('resize', fit);
+    document.removeEventListener('visibilitychange', onHidden);
+    nightHooks.applyQuality = undefined;
     view.dispose();
     station.dawn();
     const before = sim.snapshot().stats;
@@ -344,7 +451,7 @@ async function playNight({ save, seed, spawn, persist }: NightOptions): Promise<
     // Devices are polled only on frames that run a tick, so a key tap latched between frames is
     // consumed by a tick rather than cleared by a frame that runs none (high-refresh displays).
     // Every catch-up tick in a frame uses the same input.
-    const input = step.ticks > 0 ? combineInputs([keyboard.read(), readConnectedGamepads(navigator)]) : null;
+    const input = step.ticks > 0 ? combineInputs([keyboard.read(), readConnectedGamepads(navigator, settings.pad)]) : null;
     for (let i = 0; i < step.ticks && input; i++) {
       previous = sim.snapshot();
       sim.tick(input);
@@ -363,7 +470,18 @@ async function playNight({ save, seed, spawn, persist }: NightOptions): Promise<
   const frame = (now: number): void => {
     if (!running) return;
     try {
-      runFrame(now);
+      // The gamepad's Start pauses and resumes; its Back opens the map. Both are read every frame,
+      // so a press is never seen twice.
+      const pauseButton = padPressed('pause');
+      const mapButton = padPressed('map');
+      if (paused) {
+        if (pauseButton && !settingsScreen.isOpen) resume();
+        requestAnimationFrame(frame);
+        return;
+      }
+      if (pauseButton) pause('The Night is on hold.');
+      else if (mapButton && !document.querySelector('.screen:not([hidden])')) maps.toggleFullMap();
+      if (!paused) runFrame(now);
       requestAnimationFrame(frame);
     } catch (error) {
       // Stop the loop visibly rather than freezing on a silent exception (e.g. a lost WebGL context).
@@ -378,12 +496,10 @@ function showToggles(): void {
   // The switches show and change the stored choice; a `?music=off` style override still applies on top.
   for (const key of ['broadcasts', 'music'] as const) {
     const button = element<HTMLButtonElement>(`[data-title="${key}"]`);
-    button.setAttribute('aria-pressed', String(loadSettings(localStorage)[key]));
+    button.setAttribute('aria-pressed', String(chosen[key]));
     button.onclick = () => {
-      const stored = loadSettings(localStorage);
-      const next = { ...stored, [key]: !stored[key] };
-      storeSettings(localStorage, next);
-      settings = withUrlOverrides(next, window.location.search);
+      const next = { ...chosen, [key]: !chosen[key] };
+      saveSettings(next);
       button.setAttribute('aria-pressed', String(next[key]));
     };
   }
@@ -424,6 +540,7 @@ function showTitle(stored: Save | null, start: (save: Save) => void): void {
     screen.hidden = true;
     playIntro(() => start(save));
   };
+  element<HTMLButtonElement>('[data-title="settings"]').onclick = (event) => settingsScreen.open(event.currentTarget as HTMLElement);
   reset.onclick = () => {
     // Two presses: a reset cannot be undone.
     if (!confirming) {

@@ -21,12 +21,12 @@ import { chaseTarget, dampFactor } from './chase-camera';
 import { createIslandView } from './island-view';
 import { createJobBeacons } from './job-beacons';
 import { gradeAt } from './palette';
+import { pixelRatioFor, QUALITY_PRESETS } from './quality';
+import type { Quality } from '../app/settings';
 import { lookFor } from './pedestrian-view';
 import { OUTFIT_LOOKS } from './protagonist-model';
 
 const CAMERA_FOLLOW_RATE = 7;
-/** Vehicles further than this from the camera's subject are hidden and not updated. */
-const DRAW_DISTANCE = 260;
 const ON_FOOT_FRAMING = { distance: 4.2, height: 1.9 } as const;
 const CAMERA_FOV_RATE = 3;
 
@@ -67,6 +67,10 @@ export interface WorldView {
   /** Draw a frame blended `alpha` of the way from `previous` to `current`, `frameSeconds` after the last one. */
   render(previous: Snapshot, current: Snapshot, alpha: number, frameSeconds: number): void;
   resize(width: number, height: number): void;
+  /** Change the graphics quality now (antialiasing follows from the next Night). */
+  setQuality(quality: Quality): void;
+  /** What the last frame cost, for the settings tests: draw calls and the pixel ratio. */
+  stats(): { readonly calls: number; readonly pixelRatio: number };
   dispose(): void;
 }
 
@@ -77,12 +81,15 @@ export interface WorldViewOptions {
    * clock says: for screenshots and filming. Presentation only; the Night itself runs as normal.
    */
   readonly gradeAt?: number;
+  readonly quality?: Quality;
 }
 
 /** Presentation only: reads snapshots, never changes the simulation (ADR-0005). */
 export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, options: WorldViewOptions = {}): WorldView {
-  const renderer = new WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  let preset = QUALITY_PRESETS[options.quality ?? 'medium'];
+  const renderer = new WebGLRenderer({ canvas, antialias: preset.antialias });
+  renderer.setPixelRatio(pixelRatioFor(options.quality ?? 'medium', window.devicePixelRatio));
+  let size = { width: 1, height: 1 };
 
   const scene = new Scene();
   const sky = new Color();
@@ -98,6 +105,7 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
 
   const island = createIslandView(layout);
   scene.add(island.root);
+  island.showProps(preset.props);
 
   const cars = new Map<number, CarModel>();
   const rosa = createProtagonistModel();
@@ -109,7 +117,7 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
   let time = 0;
 
   // A near plane of 0.5 m (not 0.1) gives the depth buffer far more precision at distance.
-  const camera = new PerspectiveCamera(62, 1, 0.5, 1200);
+  const camera = new PerspectiveCamera(62, 1, 0.5, preset.far);
   const eye = new Vector3();
   const lookAt = new Vector3();
   const goalEye = new Vector3();
@@ -131,7 +139,7 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
           cars.set(vehicle.id, model);
           scene.add(model.root);
         }
-        const near = Math.hypot(vehicle.position.x - subject.x, vehicle.position.z - subject.z) < DRAW_DISTANCE;
+        const near = Math.hypot(vehicle.position.x - subject.x, vehicle.position.z - subject.z) < preset.drawDistance;
         model.root.visible = near;
         if (near) {
           model.update(previousById.get(vehicle.id) ?? vehicle, vehicle, alpha, time, onCall.has(vehicle.id));
@@ -184,8 +192,8 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
       const grade = gradeAt(options.gradeAt ?? current.nightProgress);
       sky.set(grade.sky);
       fog.color.copy(sky);
-      fog.near = grade.fogNear;
-      fog.far = grade.fogFar;
+      fog.near = grade.fogNear * preset.fogScale;
+      fog.far = grade.fogFar * preset.fogScale;
       ambient.color.set(grade.skyLight);
       ambient.groundColor.set(grade.groundLight);
       ambient.intensity = grade.ambient;
@@ -195,7 +203,19 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
       setVehicleGlow(grade.glow);
       renderer.render(scene, camera);
     },
+    setQuality(next) {
+      preset = QUALITY_PRESETS[next];
+      renderer.setPixelRatio(pixelRatioFor(next, window.devicePixelRatio));
+      renderer.setSize(size.width, size.height, false);
+      island.showProps(preset.props);
+      camera.far = preset.far;
+      camera.updateProjectionMatrix();
+    },
+    stats() {
+      return { calls: renderer.info.render.calls, pixelRatio: renderer.getPixelRatio() };
+    },
     resize(width, height) {
+      size = { width, height };
       renderer.setSize(width, height, false);
       camera.aspect = width / Math.max(1, height);
       camera.updateProjectionMatrix();

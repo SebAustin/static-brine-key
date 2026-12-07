@@ -64,10 +64,45 @@
             <button type="button" data-title="continue">Continue</button>
             <button type="button" data-title="new">New game</button>
             <button type="button" class="quiet" data-title="reset">Reset save</button>
+            <button type="button" class="quiet" data-title="settings">Settings</button>
           </div>
           <div class="toggles" role="group" aria-label="The Undertow">
             <button type="button" class="toggle" data-title="broadcasts" aria-pressed="true">Broadcasts</button>
             <button type="button" class="toggle" data-title="music" aria-pressed="true">Music</button>
+          </div>
+        </div>
+      </section>
+      <section id="pause" class="screen" role="dialog" aria-modal="true" aria-labelledby="pause-heading" aria-describedby="pause-reason" hidden>
+        <div class="card">
+          <p class="kicker">KBRN 66.6 · standing by</p>
+          <h2 id="pause-heading">Paused</h2>
+          <p class="lede" id="pause-reason" data-pause="reason"></p>
+          <div class="actions">
+            <button type="button" data-pause="resume">Resume</button>
+            <button type="button" class="quiet" data-pause="settings">Settings</button>
+            <button type="button" class="quiet" data-pause="quit">Quit to title</button>
+          </div>
+        </div>
+      </section>
+      <section id="settings" class="screen" role="dialog" aria-modal="true" aria-labelledby="settings-heading" hidden>
+        <div class="card settings">
+          <p class="kicker">Static</p>
+          <h2 id="settings-heading">Settings</h2>
+          <fieldset data-settings="sound"><legend>Sound</legend></fieldset>
+          <fieldset data-settings="graphics"><legend>Graphics</legend></fieldset>
+          <section class="controls" aria-labelledby="controls-heading">
+            <h3 id="controls-heading">Controls</h3>
+            <div class="table-wrap">
+              <table data-settings="controls">
+                <thead><tr><th scope="col">Action</th><th scope="col" colspan="2">Keyboard</th><th scope="col">Gamepad</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <p class="hint" data-settings="capture" aria-live="assertive"></p>
+          </section>
+          <div class="actions">
+            <button type="button" data-settings="done">Done</button>
+            <button type="button" class="quiet" data-settings="reset">Reset controls</button>
           </div>
         </div>
       </section>

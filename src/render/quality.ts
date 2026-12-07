@@ -1,0 +1,33 @@
+import type { Quality } from '../app/settings';
+
+/**
+ * What each graphics quality costs. Low is for older laptops and software rendering: fewer pixels,
+ * a short draw distance and no façade props. High is for a good GPU: full resolution on high-DPI
+ * screens and a longer view.
+ */
+export interface QualityPreset {
+  /** The most device pixels per CSS pixel to render (the screen's own ratio is the other cap). */
+  readonly maxPixelRatio: number;
+  /** Smooth edges. Set when the renderer is made, so a change applies from the next Night. */
+  readonly antialias: boolean;
+  /** Cars further than this from Rosa are not drawn, in metres. */
+  readonly drawDistance: number;
+  /** Fog distances are scaled by this, so the world fades out before the draw distance. */
+  readonly fogScale: number;
+  /** Awnings, signs, roof units, tanks, boats: the District kits' props. */
+  readonly props: boolean;
+  /** The camera's far plane, in metres. */
+  readonly far: number;
+}
+
+export const QUALITY_PRESETS: Readonly<Record<Quality, QualityPreset>> = {
+  low: { maxPixelRatio: 0.75, antialias: false, drawDistance: 160, fogScale: 0.65, props: false, far: 520 },
+  medium: { maxPixelRatio: 1.5, antialias: true, drawDistance: 260, fogScale: 1, props: true, far: 1200 },
+  high: { maxPixelRatio: 2, antialias: true, drawDistance: 360, fogScale: 1.2, props: true, far: 1400 },
+};
+
+/** The pixel ratio to render at on a screen whose own ratio is `devicePixelRatio`. */
+export function pixelRatioFor(quality: Quality, devicePixelRatio: number): number {
+  const device = Number.isFinite(devicePixelRatio) && devicePixelRatio > 0 ? devicePixelRatio : 1;
+  return Math.min(device, QUALITY_PRESETS[quality].maxPixelRatio);
+}

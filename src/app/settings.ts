@@ -1,25 +1,74 @@
+import { DEFAULT_KEYS, DEFAULT_PAD, readKeyBindings, readPadBindings, type KeyBindings, type PadBindings } from '../input/bindings';
 import type { SaveStorage } from './save-store';
 
-/** Player options kept between visits (more arrive with ticket 18). */
+/** The four volume channels, each 0 (silent) to 1 (full). */
+export const VOLUME_CHANNELS = ['music', 'broadcasts', 'effects', 'rosa'] as const;
+export type VolumeChannel = (typeof VOLUME_CHANNELS)[number];
+export type Volumes = Readonly<Record<VolumeChannel, number>>;
+
+export const VOLUME_LABELS: Readonly<Record<VolumeChannel, string>> = {
+  music: 'Music',
+  broadcasts: 'Broadcasts (Dex, Dawn News)',
+  effects: 'Effects',
+  rosa: 'Rosa',
+};
+
+export const QUALITY_LEVELS = ['low', 'medium', 'high'] as const;
+export type Quality = (typeof QUALITY_LEVELS)[number];
+
+/** Player options kept between visits. */
 export interface Settings {
   /** Dex Marlow's segments during the Night. Off leaves music only. */
   readonly broadcasts: boolean;
   /** The Undertow's music. */
   readonly music: boolean;
+  readonly volume: Volumes;
+  readonly quality: Quality;
+  readonly keys: KeyBindings;
+  readonly pad: PadBindings;
 }
 
 export const SETTINGS_KEY = 'static.settings';
-export const DEFAULT_SETTINGS: Settings = { broadcasts: true, music: true };
+export const DEFAULT_VOLUMES: Volumes = { music: 0.7, broadcasts: 1, effects: 0.8, rosa: 1 };
+export const DEFAULT_SETTINGS: Settings = {
+  broadcasts: true,
+  music: true,
+  volume: DEFAULT_VOLUMES,
+  quality: 'medium',
+  keys: DEFAULT_KEYS,
+  pad: DEFAULT_PAD,
+};
+
+const record = (value: unknown): Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+
+function readVolumes(raw: unknown): Volumes {
+  const stored = record(raw);
+  const out = {} as Record<VolumeChannel, number>;
+  VOLUME_CHANNELS.forEach((channel) => {
+    const v = stored[channel];
+    out[channel] = typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : DEFAULT_VOLUMES[channel];
+  });
+  return out;
+}
+
+/** Settings from stored data: every field is checked, and anything unreadable is its default. */
+export function readSettings(raw: unknown): Settings {
+  const stored = record(raw);
+  return {
+    broadcasts: typeof stored.broadcasts === 'boolean' ? stored.broadcasts : DEFAULT_SETTINGS.broadcasts,
+    music: typeof stored.music === 'boolean' ? stored.music : DEFAULT_SETTINGS.music,
+    volume: readVolumes(stored.volume),
+    quality: QUALITY_LEVELS.includes(stored.quality as Quality) ? (stored.quality as Quality) : DEFAULT_SETTINGS.quality,
+    keys: readKeyBindings(stored.keys),
+    pad: readPadBindings(stored.pad),
+  };
+}
 
 /** Stored settings over the defaults; anything unreadable counts as the default. */
 export function loadSettings(storage: SaveStorage): Settings {
   try {
-    const raw: unknown = JSON.parse(storage.getItem(SETTINGS_KEY) ?? '{}');
-    const stored = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
-    return {
-      broadcasts: typeof stored.broadcasts === 'boolean' ? stored.broadcasts : DEFAULT_SETTINGS.broadcasts,
-      music: typeof stored.music === 'boolean' ? stored.music : DEFAULT_SETTINGS.music,
-    };
+    return readSettings(JSON.parse(storage.getItem(SETTINGS_KEY) ?? '{}'));
   } catch {
     return DEFAULT_SETTINGS;
   }
@@ -37,6 +86,7 @@ export function storeSettings(storage: SaveStorage, settings: Settings): void {
 export function withUrlOverrides(settings: Settings, search: string): Settings {
   const params = new URLSearchParams(search);
   return {
+    ...settings,
     broadcasts: params.get('broadcasts') === 'off' ? false : settings.broadcasts,
     music: params.get('music') === 'off' ? false : settings.music,
   };

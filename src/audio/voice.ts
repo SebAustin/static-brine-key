@@ -1,4 +1,5 @@
 import type { BroadcastLine, Speaker } from '../broadcast/lines';
+import { gainFor, mixer, speakerChannel } from './mixer';
 import { lineKey } from '../broadcast/voices';
 
 /**
@@ -64,10 +65,14 @@ export interface Voice {
   speak(line: BroadcastLine): Promise<VoiceSource>;
   /** Stop whatever is playing now. */
   stop(): void;
+  /** Hold the line being spoken (the pause menu, a hidden tab) or carry on. */
+  pause(on: boolean): void;
 }
 
 /** After live speech is refused (the cap, the Gateway's rate limit), clips and the browser carry on for this long. */
 const LIVE_BACKOFF_MS = 60_000;
+/** A line's gain at full volume, under the mixer's channel. */
+const LINE_LEVEL = 0.95;
 /** A decoded line gets its own length plus this to finish playing, then the queue moves on. */
 const PLAY_MARGIN_MS = 1500;
 
@@ -75,6 +80,12 @@ const PLAY_MARGIN_MS = 1500;
 export function createVoice(): Voice {
   let context: AudioContext | null = null;
   let current: AudioBufferSourceNode | null = null;
+  /** The line playing now and its channel, so a volume change reaches it mid-sentence. */
+  let currentGain: { node: GainNode; speaker: Speaker } | null = null;
+  let paused = false;
+  mixer.onChange((volumes) => {
+    if (context && currentGain) currentGain.node.gain.setTargetAtTime(LINE_LEVEL * gainFor(volumes[speakerChannel(currentGain.speaker)]), context.currentTime, 0.05);
+  });
   let clips: ReadonlySet<string> | null = null;
   /** Bumped by stop(): a line from an older generation never starts. */
   let generation = 0;
@@ -109,8 +120,10 @@ export function createVoice(): Voice {
       const out = speaker === 'dex'
         ? source.connect(new BiquadFilterNode(context, { type: 'highpass', frequency: 280 })).connect(new BiquadFilterNode(context, { type: 'lowpass', frequency: 3800 }))
         : source;
-      out.connect(new GainNode(context, { gain: 0.95 })).connect(context.destination);
+      const level = new GainNode(context, { gain: LINE_LEVEL * gainFor(mixer.volumes[speakerChannel(speaker)]) });
+      out.connect(level).connect(context.destination);
       current = source;
+      currentGain = { node: level, speaker };
       await new Promise<void>((resolve) => {
         // Never wait past the line's own length: a suspended context would otherwise hold the queue.
         const timer = setTimeout(resolve, buffer.duration * 1000 + PLAY_MARGIN_MS);
@@ -120,7 +133,10 @@ export function createVoice(): Voice {
         };
         source.start();
       });
-      if (current === source) current = null;
+      if (current === source) {
+        current = null;
+        currentGain = null;
+      }
       return true;
     } catch {
       return false;
@@ -136,6 +152,8 @@ export function createVoice(): Voice {
     utterance.voice = english.find((v) => style.prefer.test(v.name)) ?? english[0] ?? null;
     utterance.pitch = style.pitch;
     utterance.rate = style.rate;
+    // The same curve as the Web Audio path, so loudness doesn't jump between sources.
+    utterance.volume = gainFor(mixer.volumes[speakerChannel(line.speaker)]);
     return new Promise((resolve) => {
       // Some browsers never report the end of an utterance: never wait on one for ever.
       const timer = setTimeout(() => {
@@ -158,7 +176,9 @@ export function createVoice(): Voice {
   return {
     start() {
       if (!context) context = new AudioContext();
-      void context.resume();
+      // Made (and so running) behind the pause menu: hold it until the Night resumes.
+      if (paused) context.suspend().catch(() => undefined);
+      else context.resume().catch(() => undefined);
       void loadClips();
       // Chrome lists its voices only after this event: keep the list for distinct speakers.
       const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined;
@@ -168,7 +188,8 @@ export function createVoice(): Voice {
       }
     },
     async speak(line) {
-      if (!context) return 'silent';
+      // Paused: say nothing at all (not even through the browser's voice); the subtitle carries it.
+      if (!context || paused) return 'silent';
       const mine = generation;
       return speakLine(line, {
         clips: await loadClips(),
@@ -190,7 +211,15 @@ export function createVoice(): Voice {
         // Already stopped.
       }
       current = null;
+      currentGain = null;
       if (typeof window !== 'undefined') window.speechSynthesis?.cancel();
+    },
+    pause(on) {
+      // The line being spoken is cut, not held: its timeout runs on while paused, so holding it
+      // would let it overlap the next line after the pause.
+      if (on) this.stop();
+      paused = on;
+      if (context) (on ? context.suspend() : context.resume()).catch(() => undefined);
     },
   };
 }

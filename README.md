@@ -6,7 +6,7 @@ Static is a stylised low-poly 3D browser game built for the [Ultimate AI Game Ha
 
 **▶ Play: https://static-brine-key.vercel.app** (desktop browser)
 
-> **Status:** early build (ticket 17). Rosa drives, gets out on foot, and takes parked cars or carjacks stopped traffic on Brine Key, a toon-shaded island in sunset pinks and night teals, where traffic and pedestrians fill the streets around her. Anyone who sees a crime becomes a Witness and files a Report describing her car and clothes, sometimes wrongly. Police hunt that description: Heat rises, cruisers search and chase, and a box-in means an arrest and a fine. Respray shops and wardrobe stashes change her paint or clothes, so the Reports go stale and the trail goes cold. Green beams mark **Jobs**. In a **Getaway** she picks up a crew, shakes off the police their alarm brings, and reaches a drop-off. In a **Snatch** she steals a marked car, ideally unseen, and delivers it. In a **Tail** she follows a car to wherever it is going without being spotted. All three pay a clean-work bonus. Play runs over five 25-minute **Nights** to repay **The Debt** ($6,000). The island opens up as the Nights go on. Progress saves in the browser, and the story has two endings, followed by Free Nights. During the Night the pirate station **The Undertow** plays its own music, and its host Dex Marlow breaks in after a Job, an arrest or an escape to comment on what she just did. Every dawn the **Dawn News** recaps the whole Night. Everything is voiced and subtitled: Dex, the news anchor and reporter, and Rosa, who opens the story, walks through the controls on the first Night and reacts to her big moments.
+> **Status:** early build (ticket 18). Rosa drives, gets out on foot, and takes parked cars or carjacks stopped traffic on Brine Key, a toon-shaded island in sunset pinks and night teals, where traffic and pedestrians fill the streets around her. Anyone who sees a crime becomes a Witness and files a Report describing her car and clothes, sometimes wrongly. Police hunt that description: Heat rises, cruisers search and chase, and a box-in means an arrest and a fine. Respray shops and wardrobe stashes change her paint or clothes, so the Reports go stale and the trail goes cold. Green beams mark **Jobs**. In a **Getaway** she picks up a crew, shakes off the police their alarm brings, and reaches a drop-off. In a **Snatch** she steals a marked car, ideally unseen, and delivers it. In a **Tail** she follows a car to wherever it is going without being spotted. All three pay a clean-work bonus. Play runs over five 25-minute **Nights** to repay **The Debt** ($6,000). The island opens up as the Nights go on. Progress saves in the browser, and the story has two endings, followed by Free Nights. During the Night the pirate station **The Undertow** plays its own music, and its host Dex Marlow breaks in after a Job, an arrest or an escape to comment on what she just did. Every dawn the **Dawn News** recaps the whole Night. Everything is voiced and subtitled: Dex, the news anchor and reporter, and Rosa, who opens the story, walks through the controls on the first Night and reacts to her big moments.
 
 | Action | Keyboard | Gamepad |
 |---|---|---|
@@ -27,6 +27,25 @@ pnpm dev
 ```
 
 Open the printed URL. Add `?seed=123` to the URL for a repeatable Night, or `?ai=off` to play with pre-written Broadcasts only (no calls to the Broadcast endpoint). `?broadcasts=off` and `?music=off` turn those off for one visit.
+
+**Controls.** These are the defaults, and every one can be remapped in Settings.
+
+| Action | Keyboard | Gamepad |
+|---|---|---|
+| Accelerate or walk | W or Up | RT |
+| Brake or reverse | S or Down | LT |
+| Steer | A and D, or Left and Right | Left stick |
+| Handbrake or jump | Space | A |
+| Get in or out, accept a Job | E | Y |
+| Map | M | Back |
+| Pause | Esc or P | Start |
+
+**Settings** open from the title screen and the pause menu, and work from the keyboard alone. They are saved in the browser:
+- **Volume:** music, Broadcasts (Dex and the Dawn News), effects, and Rosa.
+- **Graphics quality:** Low, Medium or High.
+- **Controls:** remap any key or gamepad button. Escape always pauses and always backs out of a menu, so it can't be reassigned.
+
+The Night pauses when the tab is hidden.
 
 ## Scripts
 
@@ -164,7 +183,7 @@ This table grows as the build progresses. The hackathon requires it.
 
 | Tool / model | What it did |
 |---|---|
-| Claude Code (Claude Opus 5.5) | Design interview, glossary, ADRs, spec and tickets. Wrote the simulation core, renderer, tests and CI (ticket 01), the arcade vehicle model, gamepad input and chase camera (ticket 02), the Brine Key generator, island renderer and maps (ticket 03), on-foot play, vehicle types, damage and parking (ticket 04), the road graph, traffic AI and pedestrians (ticket 05), Witnesses, Reports and ramming (ticket 06), Heat, police AI and arrests (ticket 07), respray shops, wardrobe stashes and stale Reports (ticket 08), the Job framework and Getaway (ticket 09), the Snatch (ticket 10), the Tail (ticket 11), Nights, The Debt, unlocks, saves and endings (ticket 12), the bot test runs that found and fixed two game bugs (ticket 13), the Dawn News endpoint, its guardrails, fallback lines and screen (ticket 14), The Undertow: Dex Marlow's segments, their pacing and fallbacks, and six tracks composed in code (ticket 15), and the voices: the signed, cached speech endpoint, the clip recorder, the voice fallbacks, the story intro and primer (ticket 16), and the art pass: toon shading, the Night colour grade, the vehicles, the rigged and animated people, each District's façades and props and its landmark, all built in code (ticket 17; see `ASSETS.md`). Tuned handling against a scripted handling report |
+| Claude Code (Claude Opus 5.5) | Design interview, glossary, ADRs, spec and tickets. Wrote the simulation core, renderer, tests and CI (ticket 01), the arcade vehicle model, gamepad input and chase camera (ticket 02), the Brine Key generator, island renderer and maps (ticket 03), on-foot play, vehicle types, damage and parking (ticket 04), the road graph, traffic AI and pedestrians (ticket 05), Witnesses, Reports and ramming (ticket 06), Heat, police AI and arrests (ticket 07), respray shops, wardrobe stashes and stale Reports (ticket 08), the Job framework and Getaway (ticket 09), the Snatch (ticket 10), the Tail (ticket 11), Nights, The Debt, unlocks, saves and endings (ticket 12), the bot test runs that found and fixed two game bugs (ticket 13), the Dawn News endpoint, its guardrails, fallback lines and screen (ticket 14), The Undertow: Dex Marlow's segments, their pacing and fallbacks, and six tracks composed in code (ticket 15), and the voices: the signed, cached speech endpoint, the clip recorder, the voice fallbacks, the story intro and primer (ticket 16), and the art pass: toon shading, the Night colour grade, the vehicles, the rigged and animated people, each District's façades and props and its landmark, all built in code (ticket 17; see `ASSETS.md`), and settings and accessibility: remappable controls, volumes, graphics quality, the pause menu (ticket 18). Tuned handling against a scripted handling report |
 | ElevenLabs Flash v2.5 via Vercel AI Gateway | Recorded the 32 fixed voice clips (Rosa, the anchor, Dex), and voices live Broadcast lines in the game through `/api/speech` |
 | Claude Haiku 5.5 via Vercel AI Gateway (in the game) | Writes each dawn's Dawn News and Dex Marlow's in-Night segments from that Night's Incidents, through the Broadcast endpoint. It writes words only and never decides anything in the game (ADR-0006) |
 
