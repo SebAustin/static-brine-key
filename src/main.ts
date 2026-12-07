@@ -73,6 +73,13 @@ function readSpawn(): Spawn | undefined {
   return { position: { x, z }, heading: (degrees * Math.PI) / 180 };
 }
 
+/** Optional `?grade=0..1`: hold the colour grade at that point of the Night, for screenshots and filming. */
+function readGrade(): { gradeAt?: number } {
+  const raw = new URLSearchParams(window.location.search).get('grade')?.trim() ?? '';
+  const value = raw === '' ? Number.NaN : Number(raw);
+  return Number.isFinite(value) && value >= 0 && value <= 1 ? { gradeAt: value } : {};
+}
+
 /** Broadcasts and music, as chosen on the title screen (and overridable from the URL). */
 let settings: Settings = withUrlOverrides(loadSettings(localStorage), window.location.search);
 
@@ -267,7 +274,7 @@ async function playNight({ save, seed, spawn, persist }: NightOptions): Promise<
   // The island as it stands tonight (closed Districts barricaded): the same object the simulation uses.
   const layout = nightLayout(brineKey(), unlocksFor(save.night));
   const sim = createSimulation({ seed, save, layout, ...(spawn ? { spawn } : {}) });
-  const view = createWorldView(canvas, layout);
+  const view = createWorldView(canvas, layout, readGrade());
   // The Undertow: music, and Dex Marlow breaking in at milestones (subtitled).
   const station = tuneIn({
     night: save.night,
@@ -305,6 +312,9 @@ async function playNight({ save, seed, spawn, persist }: NightOptions): Promise<
 
   const endTheNight = (): void => {
     running = false;
+    // The next Night draws with a renderer of its own: free this one's GPU memory and listener.
+    window.removeEventListener('resize', fit);
+    view.dispose();
     station.dawn();
     const before = sim.snapshot().stats;
     const { save: next, incidents: undrained } = sim.endNight();

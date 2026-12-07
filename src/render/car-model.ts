@@ -1,16 +1,10 @@
-import {
-  BoxGeometry,
-  Color,
-  CylinderGeometry,
-  Group,
-  Mesh,
-  MeshLambertMaterial,
-  Quaternion,
-  SphereGeometry,
-  Vector3,
-} from 'three';
+import { BoxGeometry, Color, CylinderGeometry, Group, Mesh, Quaternion, SphereGeometry, Vector3, type MeshToonMaterial } from 'three';
 import { VEHICLE_SPECS, wheelMountPoints, type VehicleState } from '../sim';
+import { HEAD_TOP, seatedFigure, type Look } from './character-rig';
+import { merge, part } from './kit';
+import { toon, toonPainted } from './toon';
 import { PAINT } from './vehicle-colours';
+import { vehicleGeometry } from './vehicle-models';
 
 export interface CarModel {
   readonly root: Group;
@@ -19,30 +13,54 @@ export interface CarModel {
    * Night. `siren` flashes a police car's light bar.
    */
   update(previous: VehicleState, current: VehicleState, alpha: number, time: number, siren?: boolean): void;
+  /**
+   * Who sits at the wheel: `driver` names them (null: nobody) and `look` dresses them. The look is
+   * only asked for when the driver changes.
+   */
+  seat(driver: string | null, look: () => Look): void;
+  /** Free what this car alone owns (its paint and lamps), once it has left the scene. */
+  dispose(): void;
 }
 
 const WRECK_COLOUR = new Color('#2a2523');
-const CABIN_COLOUR = '#1d2a33';
 /** Damage above which smoke starts to pour from the bonnet. */
 const SMOKE_FROM = 0.5;
-const LIGHT_COLOUR = '#ff6b9a';
-const TYRE_COLOUR = '#1a1d22';
 
-function createWheel(radius: number): { pivot: Group; spinner: Mesh } {
-  const tyre = new Mesh(new CylinderGeometry(radius, radius, 0.28, 14), new MeshLambertMaterial({ color: TYRE_COLOUR }));
-  tyre.rotation.z = Math.PI / 2;
-  const spinner = new Mesh();
+/** Head and tail lights are shared by every car, so the whole island's lights follow the Night at once. */
+const headlightMaterial = toon('#fff2c4', { glow: true, emissiveIntensity: 0.4 }, true);
+const tailLightMaterial = toon('#ff2a4a', { glow: true, emissiveIntensity: 0.6 }, true);
+const glassMaterial = toon('#3d6478', { opacity: 0.7 }, true);
+
+/** 0 by day to 1 at night: how brightly every vehicle's lights glow. */
+export function setVehicleGlow(glow: number): void {
+  headlightMaterial.emissiveIntensity = 0.3 + glow * 1.4;
+  tailLightMaterial.emissiveIntensity = 0.5 + glow * 1.2;
+}
+
+const tyreGeometry = merge([
+  part(new CylinderGeometry(1, 1, 1, 12), '#1a1d22', { rotate: [0, 0, Math.PI / 2], scale: [1, 0.28, 1] }),
+  part(new CylinderGeometry(0.55, 0.55, 1, 8), '#c9d1d9', { rotate: [0, 0, Math.PI / 2], scale: [1, 0.3, 1] }),
+]);
+
+function createWheel(radius: number): { pivot: Group; spinner: Group } {
+  const tyre = new Mesh(tyreGeometry, toonPainted());
+  // The tyre's axle runs along x: scale its round faces (y and z) to the wheel radius.
+  tyre.scale.set(1, radius, radius);
+  const spinner = new Group();
   spinner.add(tyre);
   const pivot = new Group();
   pivot.add(spinner);
   return { pivot, spinner };
 }
 
+const puffGeometry = new SphereGeometry(1, 7, 5);
+const smokeMaterial = toon('#3b3b3b', { opacity: 0.55 });
+
 function createSmoke(): Group {
   const smoke = new Group();
-  const material = new MeshLambertMaterial({ color: '#3b3b3b', transparent: true, opacity: 0.55, depthWrite: false });
   for (let i = 0; i < 5; i++) {
-    const puff = new Mesh(new SphereGeometry(0.35 + i * 0.08, 7, 5), material);
+    const puff = new Mesh(puffGeometry, smokeMaterial);
+    puff.scale.setScalar(0.35 + i * 0.08);
     puff.position.set((i % 2) * 0.2 - 0.1, 0.3 + i * 0.35, 0);
     smoke.add(puff);
   }
@@ -50,46 +68,49 @@ function createSmoke(): Group {
   return smoke;
 }
 
-/**
- * A blocky placeholder vehicle (the art pass replaces it in ticket 17) that mirrors the physics state:
- * its type sets the shape, its paint the colour; damage darkens it and makes it smoke.
- */
-function createLightBar(h: { x: number; y: number }): { bar: Group; red: MeshLambertMaterial; blue: MeshLambertMaterial } {
-  const red = new MeshLambertMaterial({ color: '#5a1018', emissive: '#000000' });
-  const blue = new MeshLambertMaterial({ color: '#102a5a', emissive: '#000000' });
+const barGeometry = new BoxGeometry(1, 1, 1);
+
+function createLightBar(width: number, roof: number): { bar: Group; red: MeshToonMaterial; blue: MeshToonMaterial } {
+  const red = toon('#7a1420', { glow: true, emissiveIntensity: 0 }, true);
+  const blue = toon('#14307a', { glow: true, emissiveIntensity: 0 }, true);
   const bar = new Group();
-  const left = new Mesh(new BoxGeometry(h.x * 0.7, 0.16, 0.32), red);
-  left.position.x = -h.x * 0.38;
-  const right = new Mesh(new BoxGeometry(h.x * 0.7, 0.16, 0.32), blue);
-  right.position.x = h.x * 0.38;
-  bar.add(left, right);
-  bar.position.y = h.y * 2.4;
+  [red, blue].forEach((material, i) => {
+    const lamp = new Mesh(barGeometry, material);
+    lamp.scale.set(width * 0.36, 0.14, 0.3);
+    lamp.position.x = (i === 0 ? -1 : 1) * width * 0.19;
+    bar.add(lamp);
+  });
+  bar.position.y = roof + 0.07;
   return { bar, red, blue };
 }
 
+/**
+ * A vehicle drawn from its type's model (see vehicle-models.ts) in its paint, mirroring the physics
+ * state: damage darkens the paint and makes it smoke, a police car's bar flashes on a call, and
+ * whoever is driving sits at the wheel.
+ */
 export function createCarModel(vehicle: Pick<VehicleState, 'type' | 'colour' | 'owner'>): CarModel {
   const spec = VEHICLE_SPECS[vehicle.type];
   const h = spec.halfExtents;
+  const police = vehicle.owner === 'police';
+  const shapes = vehicleGeometry(vehicle.type, h, police);
   const root = new Group();
   const paint = new Color(PAINT[vehicle.colour]);
   let shownColour = vehicle.colour;
-  const bodyMaterial = new MeshLambertMaterial({ color: paint.clone() });
+  const bodyMaterial = toon(paint, {}, true);
 
-  const body = new Mesh(new BoxGeometry(h.x * 2, h.y * 2, h.z * 2), bodyMaterial);
-  const cabin = new Mesh(new BoxGeometry(h.x * 1.6, h.y * 1.4, h.z), new MeshLambertMaterial({ color: CABIN_COLOUR }));
-  cabin.position.set(0, h.y * 1.6, -h.z * 0.1);
-  const tailLights = new Mesh(new BoxGeometry(h.x * 1.7, 0.12, 0.05), new MeshLambertMaterial({ color: LIGHT_COLOUR, emissive: LIGHT_COLOUR }));
-  tailLights.position.set(0, h.y * 0.4, -h.z - 0.03);
+  root.add(
+    new Mesh(shapes.paint, bodyMaterial),
+    new Mesh(shapes.trim, toonPainted()),
+    new Mesh(shapes.glass, glassMaterial),
+    new Mesh(shapes.headlights, headlightMaterial),
+    new Mesh(shapes.tailLights, tailLightMaterial),
+  );
   const smoke = createSmoke();
   smoke.position.set(0, h.y, h.z * 0.6);
-  root.add(body, cabin, tailLights, smoke);
-  // Police: white doors on black, and a light bar that flashes on a call.
-  const lights = vehicle.owner === 'police' ? createLightBar(h) : null;
-  if (lights) {
-    const doors = new Mesh(new BoxGeometry(h.x * 2.02, h.y * 1.1, h.z * 0.9), new MeshLambertMaterial({ color: '#f1f1ee' }));
-    doors.position.y = h.y * 0.1;
-    root.add(doors, lights.bar);
-  }
+  root.add(smoke);
+  const lights = police ? createLightBar(h.x * 2, shapes.roof) : null;
+  if (lights) root.add(lights.bar);
 
   const mounts = wheelMountPoints(spec);
   const wheels = mounts.map((mount) => {
@@ -98,6 +119,11 @@ export function createCarModel(vehicle: Pick<VehicleState, 'type' | 'colour' | '
     root.add(wheel.pivot);
     return wheel;
   });
+
+  const seatAnchor = new Group();
+  seatAnchor.position.set(0, shapes.seat.y - HEAD_TOP, shapes.seat.z);
+  root.add(seatAnchor);
+  let driver: { id: string; figure: Mesh } | null = null;
 
   const from = new Quaternion();
   const to = new Quaternion();
@@ -108,11 +134,25 @@ export function createCarModel(vehicle: Pick<VehicleState, 'type' | 'colour' | '
 
   return {
     root,
+    seat(id, look) {
+      if ((driver?.id ?? null) === id) return;
+      if (driver) seatAnchor.remove(driver.figure);
+      driver = null;
+      if (id === null) return;
+      const figure = seatedFigure(look());
+      seatAnchor.add(figure);
+      driver = { id, figure };
+    },
+    dispose() {
+      bodyMaterial.dispose();
+      lights?.red.dispose();
+      lights?.blue.dispose();
+    },
     update(previous, current, alpha, time, siren = false) {
       if (lights) {
         const phase = siren && Math.floor(time * 6) % 2 === 0;
-        lights.red.emissive.set(siren && phase ? '#ff2a3a' : '#000000');
-        lights.blue.emissive.set(siren && !phase ? '#2a6bff' : '#000000');
+        lights.red.emissiveIntensity = siren && phase ? 2.2 : 0;
+        lights.blue.emissiveIntensity = siren && !phase ? 2.2 : 0;
       }
       // A respray changes the paint under the dirt and dents.
       if (current.colour !== shownColour) {
@@ -128,7 +168,7 @@ export function createCarModel(vehicle: Pick<VehicleState, 'type' | 'colour' | '
       if (smoke.visible) {
         smoke.children.forEach((puff, i) => {
           puff.position.y = 0.3 + ((time * 1.4 + i * 0.35) % 1.8);
-          puff.scale.setScalar(0.6 + (current.damage - SMOKE_FROM) * 1.5);
+          puff.scale.setScalar((0.35 + i * 0.08) * (0.6 + (current.damage - SMOKE_FROM) * 1.5));
         });
       }
 

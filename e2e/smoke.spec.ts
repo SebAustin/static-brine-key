@@ -55,6 +55,27 @@ test('the full map opens with M and closes with Escape', async ({ page }) => {
   await expect(map).toBeHidden();
 });
 
+/** One spawn point per District (from the island's spawn list), facing down a street. */
+const DISTRICT_VIEWS = [
+  { name: 'Marina', spawn: '-471.75,-50,0', grade: 0.5 },
+  { name: 'Motel Strip', spawn: '-200,4.5,90', grade: 0.02 },
+  { name: 'Causeway', spawn: '330,-92,-90', grade: 0.12 },
+  { name: 'Backroads', spawn: '418,100,0', grade: 0.95 },
+] as const;
+
+for (const view of DISTRICT_VIEWS) {
+  test(`the ${view.name} has its own look`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    // `grade` holds the colour grade at a moment of the Night, so each District is seen in a different light.
+    await page.goto(`/?spawn=${view.spawn}&grade=${view.grade}&ai=off&music=off&broadcasts=off`);
+    await page.waitForFunction(() => (window.__static?.snapshot().tick ?? 0) > 30);
+    await expect(page.locator('[data-hud="district"]')).toHaveText(view.name);
+    await page.screenshot({ path: `test-results/district-${view.name.toLowerCase().replace(' ', '-')}.png` });
+    expect(errors).toEqual([]);
+  });
+}
+
 test('she can get out on foot and back into her car', async ({ page }) => {
   await page.goto('/?seed=1');
   await page.waitForFunction(() => (window.__static?.snapshot().tick ?? 0) > 60);

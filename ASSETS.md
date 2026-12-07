@@ -1,7 +1,10 @@
 # Asset ledger
 
 Every asset the game ships that was made with a tool, with its tool, plan, date, licence and prompt
-or method. Code is MIT (see the README). Later tickets add art (17) and voices (16).
+or method. Code is MIT (see the README).
+
+No character, vehicle, building, map, music or text is taken from GTA or any other game. Every model
+below was designed for Brine Key and is built in the browser from the code listed.
 
 ## Music: The Undertow
 
@@ -47,3 +50,36 @@ The 32 fixed lines in [`src/voice/script.ts`](src/voice/script.ts), recorded by 
 Two clips were transcribed back (`elevenlabs/scribe-v2`) to check they say their lines.
 
 The same voices speak live Broadcast lines through `/api/speech` (see the README). Those are generated on demand and cached, not shipped.
+
+## Art: Brine Key's look
+
+Every model, kit and effect is built in code at load time by the files listed. Nothing is
+imported, sampled or traced from another source, so there are no third-party rights to clear.
+
+The spec planned text-to-3D models (e.g. Meshy) for the vehicles and hero props, and Mixamo
+rigging and animation for the characters. On 2026-12-06 we chose to build them in code instead:
+- **Cost:** through Higgsfield, Meshy costs 25 credits a model, so the set would have come to
+  about 250 to 350 credits, against a balance of 0.31.
+- **Sign-in:** Mixamo needs the owner's Adobe sign-in, which an agent can't use.
+
+Generated models can replace these later: each type's model is created in one place.
+
+All rows: **Tool:** Claude Code (Claude Opus 5.5). **Plan:** Claude subscription. **Date:**
+2026-12-06. **Licence:** MIT.
+
+| Asset | Files | Method |
+|---|---|---|
+| Toon shading | `src/render/toon.ts` | A shared three-band light ramp (`MeshToonMaterial` with a 3×1 nearest-filtered gradient map) on every lit surface |
+| Night colour grade | `src/render/palette.ts`, `src/render/scene.ts` | Six keyframes (sunset pink, dusk violet, night teal ×2, pre-dawn, dawn peach) eased between. They drive the sky, fog distance, hemisphere and sun light, and the glow of windows, neon and lamps. `?grade=0..1` holds it for filming |
+| Hatchback, muscle car, van, police cruiser | `src/render/vehicle-models.ts` | A side profile per type in units of its physics box, extruded to its width, with a narrower glass cabin and a painted roof. Merged trim: bumpers, grille, sills; stripes, scoop and spoiler on the muscle car; door seams and roof rack on the van; livery and push bar on the cruiser. Glowing head and tail lights. Every car of a type shares one geometry |
+| Scooter | `src/render/vehicle-models.ts` | Step-through frame, leg shield, saddle, handlebars, round headlamp and screen, built from boxes and cylinders |
+| Wheels, smoke, police light bar | `src/render/car-model.ts` | A tyre with a hub merged into one shape; smoke puffs; red and blue bar lamps flashing on a call |
+| Character rig and animation | `src/render/character-rig.ts` | A low-poly figure on a jointed rig (hips, shoulders, elbows, knees). `gaitPose` gives idle, walk and run poses from speed: stride length grows with speed, arms swing against the legs, runners lean and bend their elbows. Seated pose for drivers, tucked pose in the air. One merged geometry per body part, shared between identical looks |
+| Rosa's four outfits | `src/render/protagonist-model.ts` | Pink jacket with a bob; denim jacket with a bun; black hoodie with the hood up; long yellow belted raincoat. They differ in silhouette as well as colour |
+| Pedestrians and drivers | `src/render/pedestrian-view.ts`, `src/render/scene.ts` | Looks picked from each person's id: 6 skin tones, 6 hair colours, 6 hair styles (including caps), 5 garments and 10 top colours. A traffic driver is dressed the same way |
+| Police officer | `src/render/scene.ts` | Navy uniform shirt with badge and duty belt, black trousers, peaked cap with a gold badge. Seen at the wheel of every cruiser |
+| Building façades and windows | `src/render/facade-shader.ts`, `src/render/district-kit.ts` | A shader lays out a window grid from each wall's world position, with each District's own spacing and window shape: dark glass by day, half the windows lit at night. Walls are coloured per building from its District's palette |
+| District kits | `src/render/district-kit.ts`, `src/render/island-view.ts` | **Marina:** pitched roofs along each house's long side, chimneys, striped awnings, moored boats. **Motel Strip:** cornices, rooftop air units, neon roof signs and wall blades. **Causeway:** cornices, water tanks, air units, boats on the lagoon. **Backroads:** steep barn roofs, silos, pines. Every prop is placed by a pure function, instanced per kind, and kept off open ground (it has no collider) |
+| Hero props | `src/render/hero-props.ts` | **Marina:** a red-and-white lighthouse on rocks in the harbour, with a sweeping beam at night. **Motel Strip:** the Brine Key Motel sign, whose VACANCY flickers. **Causeway:** the KBRN 66.6 radio mast (The Undertow's station), with a blinking warning light. **Backroads:** a wind pump in a swamp pond, its fan turning |
+| Sign lettering | `src/render/hero-props.ts` | "BRINE KEY MOTEL", "VACANCY" and "KBRN 66.6", drawn at runtime onto a canvas in the player's own serif system font (Georgia or Times). No font file is shipped |
+| Road markings and ground | `src/render/district-kit.ts`, `src/render/island-view.ts` | Dashed centre lines on wide asphalt and the bridge, kept clear of junctions; toon-shaded land in each District's colour, water and sea |

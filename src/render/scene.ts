@@ -3,25 +3,65 @@ import {
   DirectionalLight,
   Fog,
   HemisphereLight,
+  InstancedMesh,
+  Mesh,
+  Texture,
+  type Material,
   PerspectiveCamera,
   Scene,
   Vector3,
   WebGLRenderer,
 } from 'three';
-import { headingOf, VEHICLE_SPECS, type Snapshot, type WorldLayout } from '../sim';
-import { createCarModel, type CarModel } from './car-model';
+import { headingOf, VEHICLE_SPECS, type Snapshot, type VehicleState, type WorldLayout } from '../sim';
+import { createCarModel, setVehicleGlow, type CarModel } from './car-model';
+import type { Look } from './character-rig';
 import { createPedestrianLayer } from './pedestrian-view';
 import { createProtagonistModel } from './protagonist-model';
 import { chaseTarget, dampFactor } from './chase-camera';
 import { createIslandView } from './island-view';
 import { createJobBeacons } from './job-beacons';
-import { skyColour } from './palette';
+import { gradeAt } from './palette';
+import { lookFor } from './pedestrian-view';
+import { OUTFIT_LOOKS } from './protagonist-model';
 
 const CAMERA_FOLLOW_RATE = 7;
 /** Vehicles further than this from the camera's subject are hidden and not updated. */
 const DRAW_DISTANCE = 260;
 const ON_FOOT_FRAMING = { distance: 4.2, height: 1.9 } as const;
 const CAMERA_FOV_RATE = 3;
+
+/** Brine Key police uniform: navy shirt, black trousers, peaked cap. */
+const OFFICER: Look = {
+  skin: '#c68642',
+  hair: '#1d1a20',
+  hairStyle: 'police-cap',
+  top: '#1d3557',
+  garment: 'uniform',
+  bottom: '#111216',
+  shoes: '#111216',
+  accent: '#e9c46a',
+};
+
+/** Who sits at the wheel of `vehicle`: an id that changes only when the person (or Rosa's outfit) does. */
+function driverOf(vehicle: VehicleState, snapshot: Snapshot): string | null {
+  switch (vehicle.driver) {
+    case 'protagonist':
+      return snapshot.protagonist.outfit;
+    case 'police':
+      return 'officer';
+    case 'traffic':
+      return 'local';
+    default:
+      return null;
+  }
+}
+
+/** How the driver named by `driverOf` is dressed. */
+function driverLook(vehicle: VehicleState, snapshot: Snapshot): Look {
+  if (vehicle.driver === 'protagonist') return OUTFIT_LOOKS[snapshot.protagonist.outfit];
+  if (vehicle.driver === 'police') return OFFICER;
+  return lookFor(vehicle.id + 1000);
+}
 
 export interface WorldView {
   /** Draw a frame blended `alpha` of the way from `previous` to `current`, `frameSeconds` after the last one. */
@@ -31,21 +71,33 @@ export interface WorldView {
 }
 
 
+export interface WorldViewOptions {
+  /**
+   * Hold the colour grade at this point of the Night (0 dusk, 0.5 midnight, 1 dawn) whatever the
+   * clock says: for screenshots and filming. Presentation only; the Night itself runs as normal.
+   */
+  readonly gradeAt?: number;
+}
+
 /** Presentation only: reads snapshots, never changes the simulation (ADR-0005). */
-export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout): WorldView {
+export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, options: WorldViewOptions = {}): WorldView {
   const renderer = new WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
   const scene = new Scene();
   const sky = new Color();
   scene.background = sky;
-  scene.fog = new Fog(sky, 120, 520);
-  scene.add(new HemisphereLight('#ffe3d3', '#203040', 1.4));
+  const fog = new Fog(sky, 120, 520);
+  scene.fog = fog;
+  const ambient = new HemisphereLight('#ffe3d3', '#203040', 1.4);
+  scene.add(ambient);
+  // A low sun from the west at dusk, the moon at night: long, raking light for the toon bands.
   const sun = new DirectionalLight('#ffd1b8', 1.2);
-  sun.position.set(-40, 60, -30);
+  sun.position.set(-60, 45, -25);
   scene.add(sun);
 
-  scene.add(createIslandView(layout));
+  const island = createIslandView(layout);
+  scene.add(island.root);
 
   const cars = new Map<number, CarModel>();
   const rosa = createProtagonistModel();
@@ -81,16 +133,20 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout):
         }
         const near = Math.hypot(vehicle.position.x - subject.x, vehicle.position.z - subject.z) < DRAW_DISTANCE;
         model.root.visible = near;
-        if (near) model.update(previousById.get(vehicle.id) ?? vehicle, vehicle, alpha, time, onCall.has(vehicle.id));
+        if (near) {
+          model.update(previousById.get(vehicle.id) ?? vehicle, vehicle, alpha, time, onCall.has(vehicle.id));
+          model.seat(driverOf(vehicle, current), () => driverLook(vehicle, current));
+        }
       });
       // Traffic that drove out of range is gone from the simulation: drop its model too.
       cars.forEach((model, id) => {
         if (present.has(id)) return;
         scene.remove(model.root);
+        model.dispose();
         cars.delete(id);
       });
-      people.update(previous.pedestrians, current.pedestrians, alpha);
-      rosa.update(previous.protagonist, current.protagonist, alpha);
+      people.update(previous.pedestrians, current.pedestrians, alpha, frameSeconds);
+      rosa.update(previous.protagonist, current.protagonist, alpha, frameSeconds);
       beacons.update(current, time);
 
       const driving = current.vehicle;
@@ -125,8 +181,18 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout):
       camera.lookAt(lookAt);
       camera.updateProjectionMatrix();
 
-      skyColour(current.nightProgress, sky);
-      scene.fog?.color.copy(sky);
+      const grade = gradeAt(options.gradeAt ?? current.nightProgress);
+      sky.set(grade.sky);
+      fog.color.copy(sky);
+      fog.near = grade.fogNear;
+      fog.far = grade.fogFar;
+      ambient.color.set(grade.skyLight);
+      ambient.groundColor.set(grade.groundLight);
+      ambient.intensity = grade.ambient;
+      sun.color.set(grade.sun);
+      sun.intensity = grade.sunIntensity;
+      island.update(time, grade);
+      setVehicleGlow(grade.glow);
       renderer.render(scene, camera);
     },
     resize(width, height) {
@@ -136,6 +202,19 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout):
     },
     dispose() {
       beacons.dispose();
+      // Free every buffer, program and texture this Night uploaded. Shared geometry and materials
+      // are safe to dispose: three.js uploads them again if the next Night draws them.
+      scene.traverse((node) => {
+        if (!(node instanceof Mesh)) return;
+        if (node instanceof InstancedMesh) node.dispose();
+        node.geometry.dispose();
+        (Array.isArray(node.material) ? node.material : [node.material]).forEach((material: Material) => {
+          Object.values(material).forEach((value) => {
+            if (value instanceof Texture) value.dispose();
+          });
+          material.dispose();
+        });
+      });
       renderer.dispose();
     },
   };
