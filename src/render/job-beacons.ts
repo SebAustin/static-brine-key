@@ -1,4 +1,4 @@
-import { CylinderGeometry, Group, Mesh, MeshBasicMaterial, RingGeometry, type Object3D } from 'three';
+import { AdditiveBlending, CylinderGeometry, Group, Mesh, MeshBasicMaterial, RingGeometry, type Object3D } from 'three';
 import type { Snapshot } from '../sim';
 
 /** The HUD's Job colour: offers and the current objective glow in it. */
@@ -18,9 +18,12 @@ export interface JobBeacons {
 export function createJobBeacons(): JobBeacons {
   const root = new Group();
   const beamGeometry = new CylinderGeometry(0.7, 0.7, BEAM_HEIGHT, 16, 1, true);
-  const offerMaterial = new MeshBasicMaterial({ color: JOB_COLOUR, transparent: true, opacity: 0.22, depthWrite: false });
-  const goalMaterial = new MeshBasicMaterial({ color: JOB_COLOUR, transparent: true, opacity: 0.4, depthWrite: false });
-  const ringMaterial = new MeshBasicMaterial({ color: JOB_COLOUR, transparent: true, opacity: 0.8, depthWrite: false });
+  // Beams are light, not objects: they add to what is behind them, skip the tone mapping that
+  // would dull them, and show through fog and haze, so a Job can be found from across the District.
+  const light = { color: JOB_COLOUR, transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false, fog: false } as const;
+  const offerMaterial = new MeshBasicMaterial({ ...light, opacity: 0.45 });
+  const goalMaterial = new MeshBasicMaterial({ ...light, opacity: 0.7 });
+  const ringMaterial = new MeshBasicMaterial({ ...light, opacity: 0.9 });
 
   const offers = new Map<number, Object3D>();
   const goal = new Group();

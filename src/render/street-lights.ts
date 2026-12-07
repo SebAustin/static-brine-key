@@ -1,5 +1,5 @@
 import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Points, PointsMaterial, Color, CylinderGeometry, Group, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three';
-import type { WorldLayout } from '../sim';
+import type { Road, WorldLayout } from '../sim';
 import { surface } from './surface';
 
 /**
@@ -19,6 +19,19 @@ export interface LampSite {
 /** Metres between lamps along a road; they alternate sides. */
 export const LAMP_SPACING = 32;
 const KERB_OFFSET = 1.4;
+/** On a bridge there is no kerb to stand on: lamps stand on the deck, this far in from its edge. */
+const DECK_INSET = 0.7;
+/** No lamp stands within this of another road's carriageway (a junction, a side street). */
+const ROAD_CLEARANCE = 0.6;
+
+/** Metres from (x, z) to the centre line of `road`. */
+function distanceToRoad(road: Road, x: number, z: number): number {
+  const dx = road.to.x - road.from.x;
+  const dz = road.to.z - road.from.z;
+  const lengthSquared = dx * dx + dz * dz || 1;
+  const t = Math.min(1, Math.max(0, ((x - road.from.x) * dx + (z - road.from.z) * dz) / lengthSquared));
+  return Math.hypot(x - (road.from.x + dx * t), z - (road.from.z + dz * t));
+}
 const POLE_HEIGHT = 7;
 export const SODIUM = '#ffa94d';
 const POOL_SIZE = 16;
@@ -34,14 +47,16 @@ export function lampSites(layout: WorldLayout): LampSite[] {
     const along = { x: dx / length, z: dz / length };
     const across = { x: along.z, z: -along.x };
     const count = Math.floor(length / LAMP_SPACING);
+    const others = layout.roads.filter((other) => other !== road);
     return Array.from({ length: count }, (_, i) => {
       const d = (i + 0.5) * (length / count);
       const side = i % 2 === 0 ? 1 : -1;
-      const edge = road.width / 2 + KERB_OFFSET;
+      const edge = road.surface === 'bridge' ? road.width / 2 - DECK_INSET : road.width / 2 + KERB_OFFSET;
       const cx = road.from.x + along.x * d;
       const cz = road.from.z + along.z * d;
       return { x: cx + across.x * edge * side, z: cz + across.z * edge * side, poolX: cx + across.x * road.width * 0.2 * side, poolZ: cz + across.z * road.width * 0.2 * side };
-    });
+      // A lamp beside one road must not stand in the middle of another.
+    }).filter((site) => !others.some((other) => distanceToRoad(other, site.x, site.z) < other.width / 2 + ROAD_CLEARANCE));
   });
 }
 

@@ -19,7 +19,7 @@ All eleven pictures are in [docs/screenshots](docs/screenshots), and `pnpm scree
 |---|---|
 | **Gameplay** | [Play it](https://static-brine-key.vercel.app). One Night is 25 minutes; the first minute teaches the controls. [What is in the game](#what-is-in-the-game) lists everything. |
 | **Use of AI** | [How AI is used](#how-ai-is-used): every tool and model, what it did and where. In the game, a language model writes the news and the DJ's lines from what you actually did, and only that ([ADR-0006](docs/adr/0006-language-models-for-language-only.md)). |
-| **Technical execution** | [Testing](#testing), [Bot test runs](#bot-test-runs) and [Performance](#performance): 403 unit tests, 25 browser tests in three engines, 60 fps in every District. |
+| **Technical execution** | [Testing](#testing), [Bot test runs](#bot-test-runs) and [Performance](#performance): 407 unit tests, 25 browser tests in three engines, 60 fps in every District. |
 | **Architecture and code** | [Architecture](#architecture), the seven [decision records](docs/adr/), the [glossary](GLOSSARY.md) the code is named from, and the [spec and tickets](.scratch/static/) the game was built against. |
 
 The game needs no AI service to be judged: with the service down or over its spending cap, pre-written lines take over and it plays the same ([ADR-0002](docs/adr/0002-live-ai-behind-capped-server-with-fallback.md)). Add `?ai=off` to see that.
@@ -236,7 +236,7 @@ How the live lines are kept honest:
 
 | What | How much | Run it |
 |---|---|---|
-| Unit tests | 403 tests in 47 files; the simulation core is covered at 97.7% of statements against a required 80% | `pnpm test`, `pnpm test:coverage` |
+| Unit tests | 407 tests in 48 files; the simulation core is covered at 97.7% of statements against a required 80% | `pnpm test`, `pnpm test:coverage` |
 | Architecture test | The simulation may not import presentation code or read the clock, the DOM or unseeded randomness | [tests/architecture.test.ts](tests/architecture.test.ts) |
 | Browser tests | 25 tests against the production build, passing in Chromium, WebKit and Firefox | `pnpm test:e2e`, `E2E_BROWSERS=chromium,webkit,firefox pnpm test:e2e` |
 | Bot test runs | Scripted bots play five-Night campaigns with invariants checked every tick | `pnpm bots` (see Bot test runs) |

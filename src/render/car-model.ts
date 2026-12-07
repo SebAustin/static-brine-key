@@ -43,7 +43,7 @@ function headlightBeam(): { geometry: PlaneGeometry; material: MeshBasicMaterial
   // Nothing to draw on without a page (unit tests build cars without one).
   if (typeof document === 'undefined') return null;
   beam ??= { geometry: new PlaneGeometry(7, 18).rotateX(-Math.PI / 2), material: poolMaterial(poolTexture()) };
-  beam.material.color.copy(HEADLIGHT).multiplyScalar(0.3 * beamGlow);
+  beam.material.color.copy(HEADLIGHT).multiplyScalar(0.22 * beamGlow);
   return beam;
 }
 
@@ -52,7 +52,7 @@ export function setVehicleGlow(glow: number): void {
   // Dimmer in daylight; full brightness at night.
   lightMaterial.color.setScalar(0.6 + glow * 0.9);
   beamGlow = Math.min(1, Math.max(0, (glow - 0.15) / 0.5));
-  beam?.material.color.copy(HEADLIGHT).multiplyScalar(0.3 * beamGlow);
+  beam?.material.color.copy(HEADLIGHT).multiplyScalar(0.22 * beamGlow);
 }
 
 const tyreGeometry = merge([

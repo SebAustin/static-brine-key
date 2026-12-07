@@ -123,8 +123,12 @@ function readGrade(): { gradeAt?: number } {
 function rendererName(): string {
   try {
     const gl = document.createElement('canvas').getContext('webgl2');
-    const info = gl?.getExtension('WEBGL_debug_renderer_info');
-    const name = gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+    // Firefox names the renderer outright (and warns if asked the old way); Chromium and Safari
+    // answer with a generic name, and only say more through the debug extension.
+    const plain = gl ? String(gl.getParameter(gl.RENDERER) ?? '') : '';
+    const generic = plain === '' || /^(webkit webgl|mozilla)$/i.test(plain);
+    const info = generic ? gl?.getExtension('WEBGL_debug_renderer_info') : null;
+    const name = gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : plain;
     gl?.getExtension('WEBGL_lose_context')?.loseContext();
     return name;
   } catch {

@@ -51,6 +51,10 @@ html, body {
 }
 
 [data-hud='night'] {
+  /* The accent pink is close to a dusk sky: a small dark plate keeps the label readable on any sky. */
+  padding: 0.1rem 0.45rem;
+  border-radius: 0.3rem;
+  background: rgb(8 20 28 / 45%);
   font-size: 0.85rem;
   letter-spacing: 0.2em;
   text-transform: uppercase;
