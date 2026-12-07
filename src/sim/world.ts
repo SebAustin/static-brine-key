@@ -42,7 +42,7 @@ import {
 } from './population';
 import { footPosition, walk, type FootBody, type ProtagonistState } from './protagonist';
 import { witness, type Onlooker, type Report, type WitnessableIncident } from './witnesses';
-import { heatLevel } from './heat';
+import { heatLevel, MAX_HEAT } from './heat';
 import { addHeat, NEVER as LAW_NEVER, policeInputs, policeWanted, raiseAlarm, updateLaw, type LawState, type RouteCache } from './law';
 import { SLOT_COUNT, type PoliceAgent } from './police';
 import { randomInRange, seedRng } from './rng';
@@ -236,6 +236,11 @@ export interface CreateWorldOptions {
   readonly upgrades?: Upgrades;
   /** Night length in seconds (default NIGHT_SECONDS). Bot runs shorten it. */
   readonly nightSeconds?: number;
+  /**
+   * Start with this much Heat (0..MAX_HEAT), alerted at her start point as if an alarm had just
+   * gone off. For frame-rate measurements and filming at peak Heat; the game always starts at 0.
+   */
+  readonly startingHeat?: number;
 }
 
 export function createWorld(
@@ -261,6 +266,7 @@ export function createWorld(
     tailRoutes: new Map(),
   };
 
+  const startingHeat = Math.min(MAX_HEAT, Math.max(0, Number.isFinite(options.startingHeat) ? options.startingHeat! : 0));
   const ownRecord = options.startingVehicle ?? OWN_CAR;
   const own = addVehicle(
     scene,
@@ -331,11 +337,11 @@ export function createWorld(
       recentRams: [],
       law: {
         police,
-        heat: 0,
-        lastAlertTick: LAW_NEVER,
+        heat: startingHeat,
+        lastAlertTick: startingHeat > 0 ? 0 : LAW_NEVER,
         lastSightingTick: LAW_NEVER,
         lastMatchTick: LAW_NEVER,
-        lastKnown: null,
+        lastKnown: startingHeat > 0 ? { x: own.position.x, z: own.position.z } : null,
         settledAt: LAW_NEVER,
         boxedTicks: 0,
         graceUntil: 0,

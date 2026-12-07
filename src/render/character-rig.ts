@@ -259,13 +259,14 @@ export function createCharacter(look: Look): Character {
 }
 
 /**
- * A figure sitting at the wheel as one merged mesh: a driver never moves their limbs, so the seated
- * pose is baked in and the whole person costs a single draw call. Shared between identical looks.
+ * A figure frozen in `pose` as one merged mesh: the whole person costs a single draw call. Used
+ * where limbs needn't move (a driver at the wheel) or can't be seen moving (someone far away).
+ * Shared between identical looks in the same pose (`poseName` names the pose for the cache).
  */
-export function seatedFigure(look: Look): Mesh {
-  const geometry = cached(`seated|${lookKey(look)}`, () => {
+export function bakedFigure(look: Look, pose: Pose, poseName: string): Mesh {
+  const geometry = cached(`baked|${poseName}|${lookKey(look)}`, () => {
     const figure = createCharacter(look);
-    figure.pose(SEATED);
+    figure.pose(pose);
     figure.root.updateMatrixWorld(true);
     const parts: BufferGeometry[] = [];
     figure.root.traverse((node) => {
@@ -273,8 +274,18 @@ export function seatedFigure(look: Look): Mesh {
     });
     const merged = mergeGeometries(parts, false);
     parts.forEach((p) => p.dispose());
-    if (!merged) throw new Error('Could not merge the seated figure');
+    if (!merged) throw new Error('Could not merge the figure');
     return merged;
   });
   return new Mesh(geometry, toonPainted());
 }
+
+/** A figure sitting at the wheel, baked: a driver never moves their limbs. */
+export function seatedFigure(look: Look): Mesh {
+  return bakedFigure(look, SEATED, 'seated');
+}
+
+/** Mid-stride, for someone too far away for their legs to be seen moving. */
+export const FAR_POSE: Pose = gaitPose(Math.PI / 2, 1.4);
+/** Standing still. */
+export const STANDING: Pose = gaitPose(0, 0);

@@ -12,6 +12,8 @@ export default defineConfig({
     baseURL: process.env.E2E_BASE_URL ?? `http://localhost:${PORT}`,
     trace: 'retain-on-failure',
   },
+  // CI runs Chromium. `E2E_BROWSERS=chromium,webkit,firefox` adds the other engines locally
+  // (each must be installed: `pnpm exec playwright install webkit firefox`).
   projects: [
     {
       name: 'chromium',
@@ -21,7 +23,9 @@ export default defineConfig({
         launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
       },
     },
-  ],
+    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+  ].filter((project) => (process.env.E2E_BROWSERS ?? 'chromium').split(',').includes(project.name)),
   // Against a deployed URL (E2E_BASE_URL) there is no local server to start.
   ...(process.env.E2E_BASE_URL
     ? {}

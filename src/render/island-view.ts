@@ -18,6 +18,7 @@ import {
   type Material,
   type MeshToonMaterial,
 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { districtAt, DISTRICTS, type Obstacle, type Rect, type Road, type Service, type WorldLayout } from '../sim';
 import { createFacadeMaterial } from './facade-shader';
 import { createHeroProp, type HeroProp } from './hero-props';
@@ -79,18 +80,46 @@ function roadMaterial(surface: Road['surface']): MeshToonMaterial {
   return material;
 }
 
-function roadMesh(road: Road): Mesh {
+/** One road's surface as geometry in world space: a strip from end to end, flat on the ground. */
+function roadGeometry(road: Road): BufferGeometry {
   const dx = road.to.x - road.from.x;
   const dz = road.to.z - road.from.z;
   const length = Math.hypot(dx, dz);
   // Extend by half the width so junctions overlap cleanly.
-  const mesh = new Mesh(new PlaneGeometry(road.width, length + road.width), roadMaterial(road.surface));
-  mesh.rotation.order = 'YXZ';
-  mesh.rotation.y = Math.atan2(dx, dz);
-  mesh.rotation.x = -Math.PI / 2;
-  mesh.position.set((road.from.x + road.to.x) / 2, layerHeight(road.surface), (road.from.z + road.to.z) / 2);
-  mesh.renderOrder = LAYER[road.surface];
-  return mesh;
+  return new PlaneGeometry(road.width, length + road.width)
+    .rotateX(-Math.PI / 2)
+    .rotateY(Math.atan2(dx, dz))
+    .translate((road.from.x + road.to.x) / 2, layerHeight(road.surface), (road.from.z + road.to.z) / 2);
+}
+
+/** Every road of one surface as a single mesh: one draw call for all the asphalt on the island. */
+function roadMeshes(roads: readonly Road[]): Mesh[] {
+  return (['dirt', 'asphalt', 'bridge'] as const).flatMap((surface) => {
+    const parts = roads.filter((r) => r.surface === surface).map(roadGeometry);
+    if (parts.length === 0) return [];
+    const merged = mergeGeometries(parts, false);
+    parts.forEach((p) => p.dispose());
+    if (!merged) return [];
+    const mesh = new Mesh(merged, roadMaterial(surface));
+    mesh.renderOrder = LAYER[surface];
+    return [mesh];
+  });
+}
+
+/** Several flat rectangles of one layer and colour as a single mesh. */
+function flats(rects: readonly Rect[], layer: Layer, colour: string): Mesh[] {
+  if (rects.length === 0) return [];
+  const parts = rects.map((rect) =>
+    new PlaneGeometry(rect.maxX - rect.minX, rect.maxZ - rect.minZ)
+      .rotateX(-Math.PI / 2)
+      .translate((rect.minX + rect.maxX) / 2, layerHeight(layer), (rect.minZ + rect.maxZ) / 2),
+  );
+  const merged = mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  if (!merged) return [];
+  const mesh = new Mesh(merged, layeredMaterial(colour, layer));
+  mesh.renderOrder = LAYER[layer];
+  return [mesh];
 }
 
 interface Instance {
@@ -181,8 +210,8 @@ export function createIslandView(layout: WorldLayout): IslandView {
     root.add(flat({ minX: -halfX, maxX: halfX, minZ: -halfZ, maxZ: halfZ }, 'land', '#2b3a42'));
   }
   layout.districts.forEach(({ district, area }) => root.add(flat(area, 'land', DISTRICT_STYLES[district].land)));
-  layout.water.forEach((water) => root.add(flat(water, 'water', WATER_COLOUR)));
-  layout.roads.forEach((road) => root.add(roadMesh(road)));
+  flats(layout.water, 'water', WATER_COLOUR).forEach((mesh) => root.add(mesh));
+  roadMeshes(layout.roads).forEach((mesh) => root.add(mesh));
 
   const markings = roadMarkings(layout.roads);
   if (markings.length > 0) {

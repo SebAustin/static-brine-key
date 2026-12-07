@@ -70,7 +70,7 @@ export interface WorldView {
   /** Change the graphics quality now (antialiasing follows from the next Night). */
   setQuality(quality: Quality): void;
   /** What the last frame cost, for the settings tests: draw calls and the pixel ratio. */
-  stats(): { readonly calls: number; readonly pixelRatio: number };
+  stats(): { readonly calls: number; readonly triangles: number; readonly pixelRatio: number };
   dispose(): void;
 }
 
@@ -153,7 +153,7 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
         model.dispose();
         cars.delete(id);
       });
-      people.update(previous.pedestrians, current.pedestrians, alpha, frameSeconds);
+      people.update(previous.pedestrians, current.pedestrians, alpha, frameSeconds, subject);
       rosa.update(previous.protagonist, current.protagonist, alpha, frameSeconds);
       beacons.update(current, time);
 
@@ -212,7 +212,7 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
       camera.updateProjectionMatrix();
     },
     stats() {
-      return { calls: renderer.info.render.calls, pixelRatio: renderer.getPixelRatio() };
+      return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, pixelRatio: renderer.getPixelRatio() };
     },
     resize(width, height) {
       size = { width, height };

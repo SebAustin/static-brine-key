@@ -6,7 +6,7 @@ Static is a stylised low-poly 3D browser game built for the [Ultimate AI Game Ha
 
 **▶ Play: https://static-brine-key.vercel.app** (desktop browser)
 
-> **Status:** early build (ticket 18). Rosa drives, gets out on foot, and takes parked cars or carjacks stopped traffic on Brine Key, a toon-shaded island in sunset pinks and night teals, where traffic and pedestrians fill the streets around her. Anyone who sees a crime becomes a Witness and files a Report describing her car and clothes, sometimes wrongly. Police hunt that description: Heat rises, cruisers search and chase, and a box-in means an arrest and a fine. Respray shops and wardrobe stashes change her paint or clothes, so the Reports go stale and the trail goes cold. Green beams mark **Jobs**. In a **Getaway** she picks up a crew, shakes off the police their alarm brings, and reaches a drop-off. In a **Snatch** she steals a marked car, ideally unseen, and delivers it. In a **Tail** she follows a car to wherever it is going without being spotted. All three pay a clean-work bonus. Play runs over five 25-minute **Nights** to repay **The Debt** ($6,000). The island opens up as the Nights go on. Progress saves in the browser, and the story has two endings, followed by Free Nights. During the Night the pirate station **The Undertow** plays its own music, and its host Dex Marlow breaks in after a Job, an arrest or an escape to comment on what she just did. Every dawn the **Dawn News** recaps the whole Night. Everything is voiced and subtitled: Dex, the news anchor and reporter, and Rosa, who opens the story, walks through the controls on the first Night and reacts to her big moments.
+> **Status:** early build (ticket 19). Rosa drives, gets out on foot, and takes parked cars or carjacks stopped traffic on Brine Key, a toon-shaded island in sunset pinks and night teals, where traffic and pedestrians fill the streets around her. Anyone who sees a crime becomes a Witness and files a Report describing her car and clothes, sometimes wrongly. Police hunt that description: Heat rises, cruisers search and chase, and a box-in means an arrest and a fine. Respray shops and wardrobe stashes change her paint or clothes, so the Reports go stale and the trail goes cold. Green beams mark **Jobs**. In a **Getaway** she picks up a crew, shakes off the police their alarm brings, and reaches a drop-off. In a **Snatch** she steals a marked car, ideally unseen, and delivers it. In a **Tail** she follows a car to wherever it is going without being spotted. All three pay a clean-work bonus. Play runs over five 25-minute **Nights** to repay **The Debt** ($6,000). The island opens up as the Nights go on. Progress saves in the browser, and the story has two endings, followed by Free Nights. During the Night the pirate station **The Undertow** plays its own music, and its host Dex Marlow breaks in after a Job, an arrest or an escape to comment on what she just did. Every dawn the **Dawn News** recaps the whole Night. Everything is voiced and subtitled: Dex, the news anchor and reporter, and Rosa, who opens the story, walks through the controls on the first Night and reacts to her big moments.
 
 | Action | Keyboard | Gamepad |
 |---|---|---|
@@ -58,6 +58,7 @@ The Night pauses when the tab is hidden.
 | `pnpm test:e2e` | Browser smoke tests (Playwright) against the production build |
 | `pnpm check` | Everything above, as CI runs it |
 | `pnpm handling` | Print the hatchback's acceleration, braking and drift numbers, for tuning |
+| `pnpm perf` | Measure frame rate, frame work and draw calls in each District at peak Heat, and the download before the first frame, against a running `pnpm preview` (see Performance) |
 
 ## Architecture
 
@@ -186,6 +187,33 @@ This table grows as the build progresses. The hackathon requires it.
 | Claude Code (Claude Opus 5.5) | Design interview, glossary, ADRs, spec and tickets. Wrote the simulation core, renderer, tests and CI (ticket 01), the arcade vehicle model, gamepad input and chase camera (ticket 02), the Brine Key generator, island renderer and maps (ticket 03), on-foot play, vehicle types, damage and parking (ticket 04), the road graph, traffic AI and pedestrians (ticket 05), Witnesses, Reports and ramming (ticket 06), Heat, police AI and arrests (ticket 07), respray shops, wardrobe stashes and stale Reports (ticket 08), the Job framework and Getaway (ticket 09), the Snatch (ticket 10), the Tail (ticket 11), Nights, The Debt, unlocks, saves and endings (ticket 12), the bot test runs that found and fixed two game bugs (ticket 13), the Dawn News endpoint, its guardrails, fallback lines and screen (ticket 14), The Undertow: Dex Marlow's segments, their pacing and fallbacks, and six tracks composed in code (ticket 15), and the voices: the signed, cached speech endpoint, the clip recorder, the voice fallbacks, the story intro and primer (ticket 16), and the art pass: toon shading, the Night colour grade, the vehicles, the rigged and animated people, each District's façades and props and its landmark, all built in code (ticket 17; see `ASSETS.md`), and settings and accessibility: remappable controls, volumes, graphics quality, the pause menu (ticket 18). Tuned handling against a scripted handling report |
 | ElevenLabs Flash v2.5 via Vercel AI Gateway | Recorded the 32 fixed voice clips (Rosa, the anchor, Dex), and voices live Broadcast lines in the game through `/api/speech` |
 | Claude Haiku 5.5 via Vercel AI Gateway (in the game) | Writes each dawn's Dawn News and Dex Marlow's in-Night segments from that Night's Incidents, through the Broadcast endpoint. It writes words only and never decides anything in the game (ADR-0006) |
+
+## Performance
+
+Measured on 2026-12-07 with `pnpm perf` (`scripts/perf.ts`). It opens a 1920×1080 window at pixel ratio 1 and default (Medium) quality, and starts a Night in each District at peak Heat (`?heat=100`: five stars, the police alerted at Rosa's start point). It waits 4 s for the chase to build, then samples 5 s of frames, and flags any run where the chase lapsed (Heat fell or Rosa was arrested); none did.
+- **"Work":** the CPU time each frame spends in the game's own code (simulation, scene, HUD). It does not include GPU time.
+- **Frame rate:** capped by the display's 60 Hz refresh, so the work time shows the headroom below that cap.
+- **GPU check:** each browser's WebGL renderer was checked to be the GPU: ANGLE on Metal in Chromium, "Apple GPU" in WebKit, and "Apple M1, or similar" in Firefox (Firefox blurs the name for privacy).
+
+**Reference machine:** MacBook Pro, Apple M1 Max, integrated 32-core GPU, macOS 27.2.
+
+| District | Chromium 159 (GPU) | WebKit 27.2 (Safari's engine) | Firefox 159 | Draw calls | Triangles |
+|---|---|---|---|---|---|
+| Marina | 60 fps · work 1.2 / 1.4 ms | 60 fps · 1.5 / 2.0 ms | 60 fps · 2.0 / 3.0 ms | 98 | 84k |
+| Motel Strip | 60 fps · 1.7 / 1.9 ms | 60 fps · 2.0 / 3.0 ms | 60 fps · 2.8 / 4.0 ms | 165 | 98k |
+| Causeway | 60 fps · 1.4 / 1.5 ms | 60 fps · 1.8 / 2.0 ms | 60 fps · 2.1 / 3.0 ms | 67 | 67k |
+| Backroads | 60 fps · 1.3 / 1.5 ms | 60 fps · 1.6 / 2.0 ms | 60 fps · 2.2 / 3.0 ms | 71 | 68k |
+
+Police within range of Rosa while sampling: 2 in the Marina, 6 in the Motel Strip, and 4 each in the Causeway and Backroads. Vehicles within draw distance: 15, 36, 18 and 18.
+
+Work times are the mean and the 95th percentile per frame, out of a 16.7 ms budget. At the 95th percentile, frames arrive in 16.8 ms in Chromium, 18.0 ms in WebKit and 17.2 ms in Firefox.
+
+- **Stress test:** the Motel Strip at High quality and pixel ratio 2 (3840×2160 pixels, four times the pixels of 1080p) still holds 60 fps in Chromium. Frames take 16.8 ms at the 95th percentile, with 197 draw calls.
+- **Download:** 1.87 MB is transferred before the first frame (three files, compressed). No audio is fetched before play. Music is synthesised in the browser, and each voice clip streams the first time its line is spoken (2.2 MB in total, on demand).
+- **Draw calls in this pass:** in the Motel Strip they fell from 288 to 165. Roads are now one mesh per surface and water one mesh. Each car's head and tail lights are one unlit mesh. People beyond 40 m are a single baked mesh instead of a 9-part rig.
+- **Caveat:** the M1 Max's GPU is integrated, but much stronger than most laptops' integrated graphics. The stress test's headroom suggests 1080p at Medium holds on weaker GPUs, and the Low preset roughly halves the pixels again. Neither has been measured on such a machine.
+
+**Browsers:** the full browser suite (21 tests) passes in Chromium, WebKit and Firefox, run locally with `E2E_BROWSERS=chromium,webkit,firefox pnpm test:e2e`. CI runs Chromium.
 
 ## Licence
 

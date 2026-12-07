@@ -91,9 +91,8 @@ export interface VehicleGeometry {
   /** Vertex-coloured fixed parts: bumpers, trim, police livery. */
   readonly trim: BufferGeometry;
   readonly glass: BufferGeometry;
-  /** Headlights (warm) and tail lights (red), drawn glowing. */
-  readonly headlights: BufferGeometry;
-  readonly tailLights: BufferGeometry;
+  /** Headlights (warm) and tail lights (red) in one shape, coloured per vertex, drawn glowing. */
+  readonly lights: BufferGeometry;
   readonly roof: number;
   readonly seat: { readonly z: number; readonly y: number };
 }
@@ -149,8 +148,7 @@ function carGeometry(type: Exclude<VehicleType, 'scooter'>, h: { x: number; y: n
     paint,
     trim: merge(trimParts),
     glass,
-    headlights: merge([lamp(-1, true), lamp(1, true)]),
-    tailLights: merge([lamp(-1, false), lamp(1, false)]),
+    lights: merge([lamp(-1, true), lamp(1, true), lamp(-1, false), lamp(1, false)]),
     roof: design.roof * h.y,
     seat: { z: design.seat.z * h.z, y: design.seat.y * h.y },
   };
@@ -172,8 +170,10 @@ function scooterGeometry(h: { x: number; y: number; z: number }): VehicleGeometr
     paint,
     trim,
     glass: part(box, '#9fd8ff', { at: [0, h.y * 1.95, h.z * 0.62], rotate: [-0.4, 0, 0], scale: [h.x * 1.2, h.y * 0.6, 0.04] }),
-    headlights: part(cylinder, '#fff2c4', { at: [0, h.y * 1.2, h.z * 0.72], rotate: [Math.PI / 2, 0, 0], scale: [0.2, 0.08, 0.2] }),
-    tailLights: part(box, '#ff2a4a', { at: [0, h.y * 0.55, -h.z * 0.92], scale: [h.x * 0.8, 0.1, 0.05] }),
+    lights: merge([
+      part(cylinder, '#fff2c4', { at: [0, h.y * 1.2, h.z * 0.72], rotate: [Math.PI / 2, 0, 0], scale: [0.2, 0.08, 0.2] }),
+      part(box, '#ff2a4a', { at: [0, h.y * 0.55, -h.z * 0.92], scale: [h.x * 0.8, 0.1, 0.05] }),
+    ]),
     roof: h.y * 2,
     seat: { z: -h.z * 0.3, y: h.y * 3.3 },
   };

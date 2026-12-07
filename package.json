@@ -17,6 +17,7 @@
     "check": "pnpm typecheck && pnpm test && pnpm build && pnpm test:e2e",
     "handling": "tsx scripts/handling-report.ts",
     "bots": "tsx scripts/bots.ts",
+    "perf": "tsx scripts/perf.ts",
     "voice:record": "tsx --env-file=.env.local scripts/record-clips.ts"
   },
   "engines": {

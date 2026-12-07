@@ -105,6 +105,8 @@ export interface SimulationOptions {
   readonly jobs?: readonly JobSite[];
   /** A shorter Night, in seconds, for bot runs (the game always uses NIGHT_SECONDS). */
   readonly nightSeconds?: number;
+  /** Start at this Heat, alerted at her start point. For measuring and filming at peak Heat. */
+  readonly startingHeat?: number;
 }
 
 /**
@@ -190,7 +192,7 @@ function toSnapshot(world: WorldState, save: Save, layout: WorldLayout): Snapsho
   });
 }
 
-export function createSimulation({ seed, save, layout, spawn, startingVehicle, population, jobs, nightSeconds }: SimulationOptions): Simulation {
+export function createSimulation({ seed, save, layout, spawn, startingVehicle, population, jobs, nightSeconds, startingHeat }: SimulationOptions): Simulation {
   assertPhysicsLoaded();
   if (!Number.isFinite(seed)) throw new Error(`Invalid seed: ${String(seed)}`);
   assertValidSave(save);
@@ -212,6 +214,7 @@ export function createSimulation({ seed, save, layout, spawn, startingVehicle, p
     ...(population ? { population } : {}),
     ...(jobs ? { jobs } : {}),
     ...(nightSeconds ? { nightSeconds } : {}),
+    ...(startingHeat ? { startingHeat } : {}),
   });
   const scene = created.scene;
   let world = created.state;

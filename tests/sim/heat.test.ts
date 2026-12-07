@@ -19,6 +19,22 @@ describe('Heat', () => {
     expect(sim.snapshot().heat.level).toBeGreaterThan(0);
   });
 
+  it('can start a Night at peak Heat, alerted where she starts (for measuring and filming)', () => {
+    const sim = newSim({
+      layout: street(),
+      spawn: { position: { x: -3, z: 0 }, heading: NORTH },
+      startingHeat: 100,
+      population: { ambient: false, police: [{ position: { x: 3, z: 140 }, heading: SOUTH }] },
+    });
+    expect(sim.snapshot().heat).toMatchObject({ value: 100, level: 5 });
+    // The police respond as to an alarm: they leave patrol for where she was last seen.
+    const later = last(hold(sim, NEUTRAL_INPUT, 3 * SECOND));
+    expect(later.police.every((p) => p.mode !== 'patrol')).toBe(true);
+    // Out-of-range values are clamped, and the default is a cold start.
+    expect(newSim({ layout: street(), startingHeat: 500, population: { ambient: false } }).snapshot().heat.value).toBe(100);
+    expect(newSim({ layout: street(), startingHeat: -5, population: { ambient: false } }).snapshot().heat.value).toBe(0);
+  });
+
   it('stays cold for an unwitnessed crime', () => {
     const sim = stealVan();
     expect(sim.snapshot().heat.value).toBe(0);

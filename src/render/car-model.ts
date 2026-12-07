@@ -1,4 +1,4 @@
-import { BoxGeometry, Color, CylinderGeometry, Group, Mesh, Quaternion, SphereGeometry, Vector3, type MeshToonMaterial } from 'three';
+import { BoxGeometry, Color, CylinderGeometry, Group, Mesh, MeshBasicMaterial, Quaternion, SphereGeometry, Vector3, type MeshToonMaterial } from 'three';
 import { VEHICLE_SPECS, wheelMountPoints, type VehicleState } from '../sim';
 import { HEAD_TOP, seatedFigure, type Look } from './character-rig';
 import { merge, part } from './kit';
@@ -27,14 +27,14 @@ const WRECK_COLOUR = new Color('#2a2523');
 const SMOKE_FROM = 0.5;
 
 /** Head and tail lights are shared by every car, so the whole island's lights follow the Night at once. */
-const headlightMaterial = toon('#fff2c4', { glow: true, emissiveIntensity: 0.4 }, true);
-const tailLightMaterial = toon('#ff2a4a', { glow: true, emissiveIntensity: 0.6 }, true);
+// Unlit and coloured per vertex: every car's head and tail lights are one mesh, one draw call.
+const lightMaterial = new MeshBasicMaterial({ vertexColors: true });
 const glassMaterial = toon('#3d6478', { opacity: 0.7 }, true);
 
 /** 0 by day to 1 at night: how brightly every vehicle's lights glow. */
 export function setVehicleGlow(glow: number): void {
-  headlightMaterial.emissiveIntensity = 0.3 + glow * 1.4;
-  tailLightMaterial.emissiveIntensity = 0.5 + glow * 1.2;
+  // Dimmer in daylight; full brightness at night.
+  lightMaterial.color.setScalar(0.6 + glow * 0.4);
 }
 
 const tyreGeometry = merge([
@@ -103,8 +103,7 @@ export function createCarModel(vehicle: Pick<VehicleState, 'type' | 'colour' | '
     new Mesh(shapes.paint, bodyMaterial),
     new Mesh(shapes.trim, toonPainted()),
     new Mesh(shapes.glass, glassMaterial),
-    new Mesh(shapes.headlights, headlightMaterial),
-    new Mesh(shapes.tailLights, tailLightMaterial),
+    new Mesh(shapes.lights, lightMaterial),
   );
   const smoke = createSmoke();
   smoke.position.set(0, h.y, h.z * 0.6);

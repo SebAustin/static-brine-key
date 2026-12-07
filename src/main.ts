@@ -48,11 +48,16 @@ declare global {
       /** Cue an Undertow segment as if a milestone had just happened. */
       readonly cue: (trigger: UndertowTrigger) => void;
       /** What the last frame cost (draw calls, pixel ratio): the settings tests compare qualities. */
-      readonly stats: () => { readonly calls: number; readonly pixelRatio: number };
+      readonly stats: () => { readonly calls: number; readonly triangles: number; readonly pixelRatio: number };
+      /** Milliseconds each recent frame's own work took (simulation, scene, HUD), newest last. */
+      readonly frameWork: () => readonly number[];
       readonly paused: () => boolean;
     };
   }
 }
+
+/** Frames of work timing kept for the performance report (10 s at 120 fps). */
+const FRAME_SAMPLES = 1200;
 
 /** Set before reloading into the next Night, so it starts without the title screen. */
 const AUTOSTART = 'static.autostart';
@@ -78,6 +83,13 @@ function readSpawn(): Spawn | undefined {
   if (parts.length !== 3 || !parts.every(Number.isFinite)) return undefined;
   const [x, z, degrees] = parts as [number, number, number];
   return { position: { x, z }, heading: (degrees * Math.PI) / 180 };
+}
+
+/** Optional `?heat=0..100` on test and filming runs: start the Night at that Heat, police alerted. */
+function readHeat(): { startingHeat?: number } {
+  const raw = new URLSearchParams(window.location.search).get('heat')?.trim() ?? '';
+  const value = raw === '' ? Number.NaN : Number(raw);
+  return Number.isFinite(value) && value > 0 ? { startingHeat: Math.min(100, value) } : {};
 }
 
 /** Optional `?grade=0..1`: hold the colour grade at that point of the Night, for screenshots and filming. */
@@ -295,16 +307,18 @@ interface NightOptions {
   readonly spawn?: Spawn;
   /** Store progress in the browser (off for `?seed=`/`?spawn=` test and filming runs). */
   readonly persist: boolean;
+  /** Test and filming runs only: start at this Heat. */
+  readonly startingHeat?: number;
 }
 
-async function playNight({ save, seed, spawn, persist }: NightOptions): Promise<void> {
+async function playNight({ save, seed, spawn, persist, startingHeat }: NightOptions): Promise<void> {
   const canvas = element<HTMLCanvasElement>('#game');
   const minimap = element<HTMLCanvasElement>('#minimap');
   const fullMap = element<HTMLCanvasElement>('#full-map');
 
   // The island as it stands tonight (closed Districts barricaded): the same object the simulation uses.
   const layout = nightLayout(brineKey(), unlocksFor(save.night));
-  const sim = createSimulation({ seed, save, layout, ...(spawn ? { spawn } : {}) });
+  const sim = createSimulation({ seed, save, layout, ...(spawn ? { spawn } : {}), ...(startingHeat ? { startingHeat } : {}) });
   const view = createWorldView(canvas, layout, { ...readGrade(), quality: settings.quality });
   nightHooks.applyQuality = (s) => view.setQuality(s.quality);
   // The Undertow: music, and Dex Marlow breaking in at milestones (subtitled).
@@ -362,13 +376,18 @@ async function playNight({ save, seed, spawn, persist }: NightOptions): Promise<
   // can still be on its way up the page: it must not pause the Night it started.
   const startedAt = performance.now();
   window.addEventListener('keydown', (event) => {
-    if (event.timeStamp < startedAt) return;
-    if (event.repeat || event.metaKey || event.ctrlKey || event.altKey || settingsScreen.isOpen) return;
+    if (event.timeStamp < startedAt || settingsScreen.isOpen) return;
+    // Tab (even held down) stays inside the pause menu.
+    if (paused && trapTab(pauseScreen, event, document.activeElement)) {
+      event.preventDefault();
+      return;
+    }
+    if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
     if (paused) {
       if (event.code === 'Escape' || isKey('pause', event.code)) {
         event.preventDefault();
         resume();
-      } else if (trapTab(pauseScreen, event, document.activeElement)) event.preventDefault();
+      }
       return;
     }
     // While a screen (summary, ending) is up, the map and pause keys belong to it, not the game.
@@ -402,11 +421,14 @@ async function playNight({ save, seed, spawn, persist }: NightOptions): Promise<
   fit();
 
   let dawnForced = false;
+  /** How long each recent frame's own work took, for the performance report. */
+  const frameWork: number[] = [];
   window.__static = Object.freeze({
     snapshot: () => sim.snapshot(),
     dawn: () => void (dawnForced = true),
     cue: (trigger: UndertowTrigger) => station.cue(sim.snapshot().tick, trigger),
     stats: () => view.stats(),
+    frameWork: () => [...frameWork],
     paused: () => paused,
   });
 
@@ -481,7 +503,12 @@ async function playNight({ save, seed, spawn, persist }: NightOptions): Promise<
       }
       if (pauseButton) pause('The Night is on hold.');
       else if (mapButton && !document.querySelector('.screen:not([hidden])')) maps.toggleFullMap();
-      if (!paused) runFrame(now);
+      if (!paused) {
+        const began = performance.now();
+        runFrame(now);
+        frameWork.push(performance.now() - began);
+        if (frameWork.length > FRAME_SAMPLES) frameWork.shift();
+      }
       requestAnimationFrame(frame);
     } catch (error) {
       // Stop the loop visibly rather than freezing on a silent exception (e.g. a lost WebGL context).
@@ -562,7 +589,7 @@ async function start(): Promise<void> {
   // `?seed=` or `?spawn=` runs are for tests and filming: straight in, nothing saved.
   if (params.has('seed') || spawn) {
     sessionStorage.removeItem(AUTOSTART);
-    await playNight({ save: newSave(), seed: readSeed(), ...(spawn ? { spawn } : {}), persist: false });
+    await playNight({ save: newSave(), seed: readSeed(), ...(spawn ? { spawn } : {}), ...readHeat(), persist: false });
     return;
   }
   const stored = loadSave(localStorage);
