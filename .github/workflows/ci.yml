@@ -36,3 +36,28 @@ jobs:
           name: playwright-results
           path: test-results/
           retention-days: 7
+
+  # Keyboard and focus behave differently per engine (Safari's Tab skips buttons): run the menus
+  # and settings tests in WebKit and Firefox too, so an engine-only regression fails here, not live.
+  engines:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps webkit firefox
+      - run: pnpm test:e2e e2e/settings.spec.ts
+        env:
+          E2E_BROWSERS: webkit,firefox
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-results-engines
+          path: test-results/
+          retention-days: 7

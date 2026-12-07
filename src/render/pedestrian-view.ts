@@ -18,8 +18,15 @@ const GARMENTS: readonly Garment[] = ['shirt', 'shirt', 'jacket', 'hoodie', 'shi
 /** A stable pick from `list` for person `id` (different multipliers so the choices don't move together). */
 const pick = <T,>(list: readonly T[], id: number, salt: number): T => list[(id * salt + (id >> 3)) % list.length]!;
 
+/**
+ * How many distinct looks the island's locals wear. Ids keep counting up through a Night; without a
+ * fixed wardrobe every new person would be a new look, and the per-look geometry cache would grow
+ * all Night. 32 is more than are ever on screen at once, and every one of them is different.
+ */
+export const WARDROBE = 32;
+
 export function lookFor(id: number): Look {
-  const n = Math.abs(Math.trunc(id));
+  const n = Math.abs(Math.trunc(id)) % WARDROBE;
   return {
     skin: pick(SKIN, n, 7),
     hair: pick(HAIR, n, 5),

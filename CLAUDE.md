@@ -1,5 +1,9 @@
 # AI Game
 
+## Shipping a ticket
+
+"Start ticket NN" means take it all the way to production: use the `ship-ticket` skill (`.claude/skills/ship-ticket/SKILL.md`).
+
 ## Agent skills
 
 ### Issue tracker

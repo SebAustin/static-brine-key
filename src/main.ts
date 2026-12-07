@@ -13,7 +13,7 @@ import type { UndertowTrigger, WireIncident } from './broadcast/request';
 import { combineInputs, connectedPads, padHolds, readConnectedGamepads } from './input/gamepad';
 import { keysFor, type Action } from './input/bindings';
 import { createKeyboardInput } from './input/keyboard';
-import { createWorldView } from './render/scene';
+import { createWorldView, type FrameStats } from './render/scene';
 import {
   brineKey,
   buyUpgrade,
@@ -47,8 +47,8 @@ declare global {
       readonly dawn: () => void;
       /** Cue an Undertow segment as if a milestone had just happened. */
       readonly cue: (trigger: UndertowTrigger) => void;
-      /** What the last frame cost (draw calls, pixel ratio): the settings tests compare qualities. */
-      readonly stats: () => { readonly calls: number; readonly triangles: number; readonly pixelRatio: number };
+      /** What the last frame cost and what the GPU holds: the settings tests compare qualities, the leak test watches memory. */
+      readonly stats: () => FrameStats;
       /** Milliseconds each recent frame's own work took (simulation, scene, HUD), newest last. */
       readonly frameWork: () => readonly number[];
       readonly paused: () => boolean;

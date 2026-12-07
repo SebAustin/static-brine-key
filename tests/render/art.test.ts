@@ -16,7 +16,7 @@ import {
   wallColour,
 } from '../../src/render/district-kit';
 import { gradeAt } from '../../src/render/palette';
-import { lookFor } from '../../src/render/pedestrian-view';
+import { lookFor, WARDROBE } from '../../src/render/pedestrian-view';
 import { OUTFIT_LOOKS } from '../../src/render/protagonist-model';
 import { VEHICLE_DESIGNS } from '../../src/render/vehicle-models';
 
@@ -154,8 +154,11 @@ describe('people', () => {
 
   it('dresses each pedestrian the same way every time, and the crowd varied', () => {
     expect(lookFor(17)).toEqual(lookFor(17));
-    const crowd = new Set(Array.from({ length: 60 }, (_, id) => lookKey(lookFor(id))));
-    expect(crowd.size).toBeGreaterThan(50);
+    const wardrobe = new Set(Array.from({ length: WARDROBE }, (_, id) => lookKey(lookFor(id))));
+    expect(wardrobe.size).toBe(WARDROBE);
+    // Ids count up all Night; the looks (and the geometry cached per look) stay within the wardrobe.
+    const night = new Set(Array.from({ length: 5000 }, (_, id) => lookKey(lookFor(id))));
+    expect(night.size).toBe(WARDROBE);
     expect(lookKey(lookFor(-3))).toBe(lookKey(lookFor(3)));
   });
 });

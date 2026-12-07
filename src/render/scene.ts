@@ -69,11 +69,21 @@ export interface WorldView {
   resize(width: number, height: number): void;
   /** Change the graphics quality now (antialiasing follows from the next Night). */
   setQuality(quality: Quality): void;
-  /** What the last frame cost, for the settings tests: draw calls and the pixel ratio. */
-  stats(): { readonly calls: number; readonly triangles: number; readonly pixelRatio: number };
+  /** What the last frame cost and what the GPU holds now, for the settings and leak tests. */
+  stats(): FrameStats;
   dispose(): void;
 }
 
+
+/** Draw calls of the last frame, and the geometries, textures and shader programs alive on the GPU. */
+export interface FrameStats {
+  readonly calls: number;
+  readonly triangles: number;
+  readonly pixelRatio: number;
+  readonly geometries: number;
+  readonly textures: number;
+  readonly programs: number;
+}
 
 export interface WorldViewOptions {
   /**
@@ -212,7 +222,15 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
       camera.updateProjectionMatrix();
     },
     stats() {
-      return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, pixelRatio: renderer.getPixelRatio() };
+      const { render, memory, programs } = renderer.info;
+      return {
+        calls: render.calls,
+        triangles: render.triangles,
+        pixelRatio: renderer.getPixelRatio(),
+        geometries: memory.geometries,
+        textures: memory.textures,
+        programs: programs?.length ?? 0,
+      };
     },
     resize(width, height) {
       size = { width, height };
