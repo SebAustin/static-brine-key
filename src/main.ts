@@ -19,6 +19,8 @@ import { createKeyboardInput } from './input/keyboard';
 import { createWorldView, type FrameStats } from './render/scene';
 import {
   brineKey,
+  WEATHER_KINDS,
+  type WeatherKind,
   districtAt,
   buyUpgrade,
   createSimulation,
@@ -96,6 +98,13 @@ function readHeat(): { startingHeat?: number } {
   const raw = new URLSearchParams(window.location.search).get('heat')?.trim() ?? '';
   const value = raw === '' ? Number.NaN : Number(raw);
   return Number.isFinite(value) && value > 0 ? { startingHeat: Math.min(100, value) } : {};
+}
+
+/** Optional `?weather=clear|haze|squall`: this Weather instead of the seed's, for tests and filming. */
+function readWeather(): { weather?: WeatherKind } {
+  const raw = new URLSearchParams(window.location.search).get('weather');
+  const kind = WEATHER_KINDS.find((k) => k === raw);
+  return kind ? { weather: kind } : {};
 }
 
 /** Optional `?grade=0..1`: hold the colour grade at that point of the Night, for screenshots and filming. */
@@ -203,9 +212,9 @@ function playIntro(done: () => void): void {
 }
 
 /** The Dawn News request for a Night that just ended. */
-function newsRequest(night: number, save: Save, incidents: readonly WireIncident[], moneyEarned: number, ending: Save['ending'] = null) {
+function newsRequest(night: number, save: Save, incidents: readonly WireIncident[], moneyEarned: number, ending: Save['ending'] = null, weather: WeatherKind | null = null) {
   // `ending` is set only for the ending's own bulletin: a Free Night's news is not the finale again.
-  return { kind: 'dawn-news' as const, night, ending, debt: save.debt, moneyEarned, incidents };
+  return { kind: 'dawn-news' as const, night, ending, debt: save.debt, moneyEarned, incidents, weather };
 }
 
 function element<T extends HTMLElement>(selector: string): T {
@@ -339,7 +348,7 @@ async function playNight({ save, seed, spawn, persist, startingHeat }: NightOpti
 
   // The island as it stands tonight (closed Districts barricaded): the same object the simulation uses.
   const layout = nightLayout(brineKey(), unlocksFor(save.night));
-  const sim = createSimulation({ seed, save, layout, ...(spawn ? { spawn } : {}), ...(startingHeat ? { startingHeat } : {}) });
+  const sim = createSimulation({ seed, save, layout, ...(spawn ? { spawn } : {}), ...(startingHeat ? { startingHeat } : {}), ...readWeather() });
   const view = createWorldView(canvas, layout, { ...readGrade(), quality: settings.quality });
   nightHooks.applyQuality = (s) => view.setQuality(s.quality);
   // The Undertow: music, and Dex Marlow breaking in at milestones (subtitled).
@@ -349,7 +358,12 @@ async function playNight({ save, seed, spawn, persist, startingHeat }: NightOpti
     aiDisabled,
     voice,
     primer: save.night === 1 && persist,
-    context: () => ({ debt: save.debt, moneyEarned: sim.snapshot().stats.moneyEarned }),
+    context: () => {
+      const now = sim.snapshot();
+      // Dex speaks of what is overhead right now: no rain before the squall arrives or after it has gone.
+      const weather = now.rain > 0 ? ('squall' as const) : now.weather.kind === 'haze' ? ('haze' as const) : ('clear' as const);
+      return { debt: save.debt, moneyEarned: now.stats.moneyEarned, weather };
+    },
   });
   // The island's own sound, under the radio: surf, wind, the town, the insects.
   const ambience = ambienceWanted(window.location.search) ? createAmbience() : null;
@@ -497,7 +511,7 @@ async function playNight({ save, seed, spawn, persist, startingHeat }: NightOpti
     // The Dawn News recaps the Night's Incidents, then the summary (where she repays) follows.
     const air = openNews(save.night);
     const toSummary = () => showSummary(next, summary, persist);
-    void requestBroadcast(newsRequest(save.night, next, toWire(incidents), summary.moneyEarned), { disabled: aiDisabled })
+    void requestBroadcast(newsRequest(save.night, next, toWire(incidents), summary.moneyEarned, null, sim.snapshot().weather.kind), { disabled: aiDisabled })
       .then((news) => air(news, toSummary))
       .catch(() => {
         // The client never rejects, but if it ever did, dawn must still reach the summary.
@@ -535,6 +549,7 @@ async function playNight({ save, seed, spawn, persist, startingHeat }: NightOpti
           driving: current.vehicle !== null,
           speed: current.vehicle?.speed ?? 0,
           nightProgress: current.nightProgress,
+          rain: current.rain,
         })),
       );
     }

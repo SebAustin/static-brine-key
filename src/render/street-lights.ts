@@ -1,4 +1,4 @@
-import { AdditiveBlending, BoxGeometry, CanvasTexture, Color, CylinderGeometry, Group, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three';
+import { AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Points, PointsMaterial, Color, CylinderGeometry, Group, InstancedMesh, Matrix4, MeshBasicMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three';
 import type { WorldLayout } from '../sim';
 import { surface } from './surface';
 
@@ -75,15 +75,24 @@ export function poolMaterial(texture: CanvasTexture): MeshBasicMaterial {
 
 export interface StreetLights {
   readonly root: Group;
-  /** 0 by day to 1 at night. */
-  setGlow(glow: number): void;
+  /** `glow` 0 by day to 1 at night; `haze` 0 clear to 1 thick (lamps wear halos); `wet` 0 dry to 1 (pools shine on wet road). */
+  setGlow(glow: number, haze?: number, wet?: number): void;
 }
 
 export function createStreetLights(layout: WorldLayout): StreetLights {
   const root = new Group();
   const sites = lampSites(layout);
   const headMaterial = new MeshBasicMaterial({ color: SODIUM });
-  const pools = poolMaterial(poolTexture());
+  const texture = poolTexture();
+  const pools = poolMaterial(texture);
+  /** No halo is drawn larger than this many pixels, however close the lamp or thick the haze. */
+  const HALO_LIMIT = 170;
+  // A soft glow round each lamp head, always facing the camera: small in clear air, wide in haze.
+  const halos = new PointsMaterial({ map: texture, color: SODIUM, size: 1.5, sizeAttenuation: true, transparent: true, blending: AdditiveBlending, depthWrite: false, fog: false });
+  // Points grow without limit as the camera nears them: cap the size, so driving under a lamp never washes out the screen.
+  halos.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>\n  gl_PointSize = min( gl_PointSize, ${HALO_LIMIT.toFixed(1)} );`);
+  };
   if (sites.length > 0) {
     const pole = new InstancedMesh(new CylinderGeometry(0.09, 0.13, POLE_HEIGHT, 6), surface('#3b3e44', { roughness: 0.6, metalness: 0.4 }), sites.length);
     const head = new InstancedMesh(new BoxGeometry(0.5, 0.14, 1.1), headMaterial, sites.length);
@@ -104,15 +113,21 @@ export function createStreetLights(layout: WorldLayout): StreetLights {
     // Pools are drawn after the ground they light.
     pool.renderOrder = 10;
     pole.castShadow = true;
-    root.add(pole, head, pool);
+    const heads = new Float32Array(sites.length * 3);
+    sites.forEach((site, i) => heads.set([site.x + (site.poolX - site.x) * 0.15, POLE_HEIGHT, site.z + (site.poolZ - site.z) * 0.15], i * 3));
+    const halo = new Points(new BufferGeometry().setAttribute('position', new BufferAttribute(heads, 3)), halos);
+    halo.renderOrder = 11;
+    root.add(pole, head, pool, halo);
   }
   const sodium = new Color(SODIUM);
   return {
     root,
-    setGlow(glow) {
+    setGlow(glow, haze = 0, wet = 0) {
       const lit = Math.min(1, Math.max(0, (glow - 0.15) / 0.5));
       headMaterial.color.copy(sodium).multiplyScalar(0.25 + 1.6 * lit);
-      pools.color.copy(sodium).multiplyScalar(0.55 * lit);
+      pools.color.copy(sodium).multiplyScalar(0.55 * lit * (1 + 0.6 * wet));
+      halos.size = 1.5 + 5 * haze;
+      halos.color.copy(sodium).multiplyScalar(lit * (0.5 + 0.3 * haze));
     },
   };
 }

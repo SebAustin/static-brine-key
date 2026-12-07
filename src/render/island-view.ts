@@ -25,6 +25,7 @@ import { createStreetLights } from './street-lights';
 import { createHeroProp, type HeroProp } from './hero-props';
 import { DISTRICT_STYLES, districtProps, hash01, heroSites, roadMarkings, wallColour, type Prop, type PropKind } from './district-kit';
 import type { Grade } from './palette';
+import { CLEAR_LOOK, type WeatherLook } from './weather-look';
 import { MATT, surface } from './surface';
 
 const SURFACE: Record<Road['surface'], string> = { asphalt: '#3a3b3f', dirt: '#6f5c47', bridge: '#63666a' };
@@ -197,7 +198,7 @@ export interface IslandView {
   /** Show or hide the District kits' props (the low graphics quality hides them). */
   showProps(visible: boolean): void;
   /** Follow the Night: windows, neon and landmarks glow by `grade.glow`. */
-  update(time: number, grade: Grade): void;
+  update(time: number, grade: Grade, look?: WeatherLook): void;
 }
 
 /** Builds Brine Key's look from its layout. Presentation only: it reads the layout and never changes it. */
@@ -295,11 +296,18 @@ export function createIslandView(layout: WorldLayout): IslandView {
     showProps(visible) {
       propLayer.visible = visible;
     },
-    update(time, grade) {
+    update(time, grade, look = CLEAR_LOOK) {
+      // Wet asphalt is darker and far smoother: it carries the lamps, the headlights and the sky.
+      (['asphalt', 'bridge'] as const).forEach((kind) => {
+        const road = roadMaterials.get(kind);
+        if (!road) return;
+        road.roughness = (kind === 'asphalt' ? 0.82 : MATT) - 0.62 * look.wet;
+        road.color.set(SURFACE[kind]).multiplyScalar(1 - 0.35 * look.wet);
+      });
       facades.forEach((facade) => facade.setGlow(grade.glow));
       // Neon is the brightest thing on the street: it stays vivid after tone mapping.
       neonMaterial.color.setScalar(0.35 + 1.5 * grade.glow);
-      lamps.setGlow(grade.glow);
+      lamps.setGlow(grade.glow, look.haze, look.wet);
       heroes.forEach((hero) => hero.update(time, grade.glow));
     },
   };

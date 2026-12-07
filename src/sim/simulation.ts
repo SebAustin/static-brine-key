@@ -15,6 +15,7 @@ import { assertPhysicsLoaded, initPhysics } from './physics';
 import { assertValidSave, isFreeNight, nightsLeft, type Save } from './save';
 import { nightLayout, unlocksFor } from './unlocks';
 import type { VehicleState } from './vehicle';
+import { rainAt, weatherFor, weatherOf, type Weather, type WeatherKind } from './weather';
 import { createWorld, SEEN_FLAG_TICKS, elapsedSeconds, nightProgress, stepWorld, type StartingVehicle, type WorldState } from './world';
 
 /** Load everything the simulation needs (the physics engine). Await once before createSimulation(). */
@@ -29,6 +30,9 @@ export interface Snapshot {
   readonly elapsedSeconds: number;
   /** 0 at dusk, 1 at dawn. */
   readonly nightProgress: number;
+  /** Tonight's Weather, and how hard it is raining right now (0 dry, 1 the squall at its height). */
+  readonly weather: Weather;
+  readonly rain: number;
   /** Where the Protagonist is, and whether she is driving or on foot. */
   readonly protagonist: ProtagonistState;
   /** The vehicle she is driving, or null while she is on foot. */
@@ -107,6 +111,8 @@ export interface SimulationOptions {
   readonly nightSeconds?: number;
   /** Start at this Heat, alerted at her start point. For measuring and filming at peak Heat. */
   readonly startingHeat?: number;
+  /** This Weather instead of the seed's. For tests and filming. */
+  readonly weather?: WeatherKind;
 }
 
 /**
@@ -151,7 +157,7 @@ function reportViews(world: WorldState, vehicle: VehicleState | null): ReportVie
   return world.reports.map((r) => ({ ...r, stale: !active.has(r) || !matchesReport(world.protagonist, vehicle, [r]) }));
 }
 
-function toSnapshot(world: WorldState, save: Save, layout: WorldLayout): Snapshot {
+function toSnapshot(world: WorldState, save: Save, layout: WorldLayout, weather: Weather): Snapshot {
   const vehicle =
     world.protagonist.mode === 'driving'
       ? (world.vehicles.find((v) => v.id === (world.protagonist as { vehicleId: number }).vehicleId) ?? null)
@@ -161,6 +167,8 @@ function toSnapshot(world: WorldState, save: Save, layout: WorldLayout): Snapsho
     night: world.night,
     elapsedSeconds: elapsedSeconds(world),
     nightProgress: nightProgress(world),
+    weather,
+    rain: rainAt(weather, nightProgress(world)),
     protagonist: world.protagonist,
     vehicle,
     vehicles: world.vehicles,
@@ -192,8 +200,9 @@ function toSnapshot(world: WorldState, save: Save, layout: WorldLayout): Snapsho
   });
 }
 
-export function createSimulation({ seed, save, layout, spawn, startingVehicle, population, jobs, nightSeconds, startingHeat }: SimulationOptions): Simulation {
+export function createSimulation({ seed, save, layout, spawn, startingVehicle, population, jobs, nightSeconds, startingHeat, weather: chosenWeather }: SimulationOptions): Simulation {
   assertPhysicsLoaded();
+  const weather = chosenWeather ? weatherOf(chosenWeather) : weatherFor(seed, save.night);
   if (!Number.isFinite(seed)) throw new Error(`Invalid seed: ${String(seed)}`);
   assertValidSave(save);
   if (nightSeconds !== undefined && !(nightSeconds > 0 && Number.isFinite(nightSeconds))) {
@@ -218,7 +227,7 @@ export function createSimulation({ seed, save, layout, spawn, startingVehicle, p
   });
   const scene = created.scene;
   let world = created.state;
-  let current = toSnapshot(world, startingSave, tonight);
+  let current = toSnapshot(world, startingSave, tonight, weather);
   let ended = false;
 
   const assertRunning = (): void => {
@@ -234,7 +243,7 @@ export function createSimulation({ seed, save, layout, spawn, startingVehicle, p
     tick(input) {
       assertRunning();
       world = stepWorld(world, scene, sanitizeInput(input));
-      current = toSnapshot(world, startingSave, tonight);
+      current = toSnapshot(world, startingSave, tonight, weather);
     },
     snapshot() {
       return current;

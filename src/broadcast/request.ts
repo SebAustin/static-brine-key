@@ -19,6 +19,7 @@ export const WIRE_COLOURS = ['teal', 'pink', 'white', 'black', 'red', 'yellow', 
 export const WIRE_OUTFITS = ['pink-jacket', 'denim-jacket', 'black-hoodie', 'yellow-raincoat'] as const;
 export const WIRE_INCIDENT_KINDS = ['vehicle-taken', 'ram', 'arrest', 'job-started', 'crew-collected', 'job-completed', 'job-failed'] as const;
 export const WIRE_JOB_KINDS = ['getaway', 'snatch', 'tail'] as const;
+export const WIRE_WEATHER = ['clear', 'haze', 'squall'] as const;
 export const WIRE_FAIL_REASONS = ['arrested', 'wrecked', 'dawn', 'spotted', 'lost'] as const;
 
 /** One Incident, reduced to what a Broadcast may mention. */
@@ -45,6 +46,8 @@ export interface BroadcastRequest {
   readonly debt: number;
   readonly moneyEarned: number;
   readonly incidents: readonly WireIncident[];
+  /** The Night's Weather; absent or null when it isn't known. */
+  readonly weather?: (typeof WIRE_WEATHER)[number] | null;
 }
 
 /** At most this many Incidents per request: a Night rarely has more, and it bounds the prompt. */
@@ -72,6 +75,8 @@ export function parseBroadcastRequest(raw: unknown): { ok: true; request: Broadc
   if (night === undefined || debt === undefined || moneyEarned === undefined) return { ok: false, error: 'night, debt and moneyEarned must be whole numbers in range' };
   const ending = body.ending === null || body.ending === undefined ? null : body.ending;
   if (ending !== null && ending !== 'repaid' && ending !== 'failed') return { ok: false, error: 'unknown ending' };
+  const weather = orNull(WIRE_WEATHER, body.weather);
+  if (weather === undefined) return { ok: false, error: 'unknown weather' };
   if (!Array.isArray(body.incidents) || body.incidents.length > MAX_INCIDENTS) return { ok: false, error: `incidents must be an array of at most ${MAX_INCIDENTS}` };
 
   const incidents: WireIncident[] = [];
@@ -92,5 +97,5 @@ export function parseBroadcastRequest(raw: unknown): { ok: true; request: Broadc
     if (Object.values(parsed).some((v) => v === undefined)) return { ok: false, error: 'an incident has an unknown or out-of-range field' };
     incidents.push(parsed as WireIncident);
   }
-  return { ok: true, request: { kind: body.kind, trigger, night, ending, debt, moneyEarned, incidents } };
+  return { ok: true, request: { kind: body.kind, trigger, night, ending, debt, moneyEarned, incidents, weather } };
 }

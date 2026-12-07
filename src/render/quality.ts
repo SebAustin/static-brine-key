@@ -22,12 +22,14 @@ export interface QualityPreset {
   readonly shadows: number;
   /** Surfaces reflect the sky (cars, glass, water). */
   readonly reflections: boolean;
+  /** Falling rain is drawn in a squall (wet roads and thick air show on every preset). */
+  readonly rain: boolean;
 }
 
 export const QUALITY_PRESETS: Readonly<Record<Quality, QualityPreset>> = {
-  low: { maxPixelRatio: 0.75, antialias: false, drawDistance: 160, fogScale: 0.65, props: false, far: 520, shadows: 0, reflections: false },
-  medium: { maxPixelRatio: 1.5, antialias: true, drawDistance: 260, fogScale: 1, props: true, far: 1200, shadows: 1024, reflections: true },
-  high: { maxPixelRatio: 2, antialias: true, drawDistance: 360, fogScale: 1.2, props: true, far: 1400, shadows: 2048, reflections: true },
+  low: { maxPixelRatio: 0.75, antialias: false, drawDistance: 160, fogScale: 0.65, props: false, far: 520, shadows: 0, reflections: false, rain: false },
+  medium: { maxPixelRatio: 1.5, antialias: true, drawDistance: 260, fogScale: 1, props: true, far: 1200, shadows: 1024, reflections: true, rain: true },
+  high: { maxPixelRatio: 2, antialias: true, drawDistance: 360, fogScale: 1.2, props: true, far: 1400, shadows: 2048, reflections: true, rain: true },
 };
 
 /** The pixel ratio to render at on a screen whose own ratio is `devicePixelRatio`. */

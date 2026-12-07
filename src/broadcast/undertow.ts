@@ -61,7 +61,7 @@ export interface UndertowOptions {
   /** Ask the Broadcast endpoint (never rejects: it falls back by itself). */
   readonly request: (request: BroadcastRequest) => Promise<BroadcastResponse>;
   /** Money and The Debt as they stand, for the facts. */
-  readonly context: () => { readonly debt: number; readonly moneyEarned: number };
+  readonly context: () => { readonly debt: number; readonly moneyEarned: number; readonly weather?: BroadcastRequest['weather'] };
   /** Every milestone, aired or not (Rosa reacts to all of them; Dex only when paced). */
   readonly onMilestone?: (trigger: UndertowTrigger) => void;
   /** A segment is about to air: play the station sting while it is fetched. */
@@ -90,8 +90,8 @@ export function createUndertow(options: UndertowOptions): Undertow {
   let onAir = false;
 
   const breakIn = (trigger: UndertowTrigger): void => {
-    const { debt, moneyEarned } = options.context();
-    const request: BroadcastRequest = { kind: 'undertow', trigger, night: options.night, ending: null, debt, moneyEarned, incidents: toWire(log) };
+    const { debt, moneyEarned, weather = null } = options.context();
+    const request: BroadcastRequest = { kind: 'undertow', trigger, night: options.night, ending: null, debt, moneyEarned, incidents: toWire(log), weather };
     onAir = true;
     options.onBreakIn?.(trigger);
     let settled = false;

@@ -64,6 +64,12 @@ export const QUIET_NIGHT = [
   'Nothing much to report. Brine Key slept, mostly. We are as surprised as you are.',
 ] as const;
 
+/** A line about the Night's Weather, when there was any to speak of. */
+export const WEATHER_NOTES: Readonly<Record<string, string>> = {
+  'thick haze': 'Haze sat on the island all night. You could barely see the end of the pier, which suited some people.',
+  'a squall off the Gulf': 'A squall came in off the Gulf overnight and left the roads shining. Whoever was out in it had their reasons.',
+};
+
 export const dawnGreeting = (night: number): string => `Good morning, Brine Key. This is the Dawn News for the morning after Night ${night}.`;
 
 export const DEX_QUIET = 'Quiet out there tonight. Too quiet. I do not trust it.';
@@ -74,13 +80,16 @@ function closing(f: BroadcastFacts): string {
 
 export function fallbackDawnNews(f: BroadcastFacts): BroadcastLine[] {
   const salt = f.night * 7 + f.witnesses + f.counts['vehicle-taken'] * 3;
-  const story = storyLines(f, salt);
+  const weather = f.weather ? WEATHER_NOTES[f.weather] : undefined;
+  // The weather takes one of the story's four places, so the news never runs past its longest length.
+  const story = storyLines(f, salt).slice(0, weather ? 3 : 4);
   const quiet = story.length === 0;
   return [
     { speaker: 'anchor', text: dawnGreeting(f.night) },
     ...(quiet
       ? [{ speaker: 'anchor' as const, text: pick(QUIET_NIGHT, salt) }]
       : story.map((text, i) => ({ speaker: i % 2 === 0 ? ('reporter' as const) : ('anchor' as const), text }))),
+    ...(weather ? [{ speaker: 'reporter' as const, text: weather }] : []),
     { speaker: 'anchor', text: closing(f) },
   ];
 }

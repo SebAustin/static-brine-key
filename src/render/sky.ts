@@ -9,9 +9,9 @@ import type { Grade } from './palette';
 export interface Sky {
   readonly dome: Mesh;
   /** Follow the Night, and keep the dome centred on the camera at `eye`. */
-  update(grade: Grade, eye: Vector3): void;
+  update(grade: Grade, eye: Vector3, overcast?: number): void;
   /** What surfaces reflect right now; redrawn only when the sky has visibly moved on. */
-  reflection(renderer: WebGLRenderer, nightProgress: number): Texture;
+  reflection(renderer: WebGLRenderer, nightProgress: number, overcast?: number): Texture;
   dispose(): void;
 }
 
@@ -75,22 +75,26 @@ export function createSky(): Sky {
 
   return {
     dome,
-    update(grade, eye) {
+    update(grade, eye, overcast = 0) {
       uniforms.uHorizon.value.set(grade.sky);
       uniforms.uZenith.value.set(grade.zenith);
-      uniforms.uSun.value.set(grade.sun).multiplyScalar(grade.sunIntensity);
+      // Cloud hides the disc and the stars; `overcast` runs from 0 (clear) to 1.
+      uniforms.uSun.value.set(grade.sun).multiplyScalar(grade.sunIntensity * (1 - 0.8 * overcast));
       uniforms.uSunFrom.value.set(...grade.sunFrom);
       // Stars come out with the lamps, but later: only in the last of the dusk.
-      uniforms.uNight.value = Math.max(0, grade.glow - 0.6) / 0.4;
+      uniforms.uNight.value = (Math.max(0, grade.glow - 0.6) / 0.4) * (1 - overcast);
       dome.position.copy(eye);
     },
-    reflection(renderer, nightProgress) {
-      if (target && Math.abs(nightProgress - drawnAt) < REFLECTION_STEP) return target.texture;
+    reflection(renderer, nightProgress, overcast = 0) {
+      // The sky also changes as cloud comes and goes: count that as time passing.
+      // Cloud moves in four coarse steps, so a squall arriving costs a few redraws, not one a second.
+      const moment = nightProgress + Math.round(overcast * 4) * REFLECTION_STEP;
+      if (target && Math.abs(moment - drawnAt) < REFLECTION_STEP) return target.texture;
       generator ??= new PMREMGenerator(renderer);
       const next = generator.fromScene(reflected, 0, 1, RADIUS * 2);
       target?.dispose();
       target = next;
-      drawnAt = nightProgress;
+      drawnAt = moment;
       return target.texture;
     },
     dispose() {

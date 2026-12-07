@@ -15,6 +15,8 @@ export interface AmbientScene {
   readonly speed: number;
   /** 0 at dusk, 1 at dawn. */
   readonly nightProgress: number;
+  /** 0 dry to 1 the squall at its height. */
+  readonly rain?: number;
 }
 
 /** Each ambient voice's level, 0 (silent) to 1 (full). */
@@ -25,11 +27,13 @@ export interface AmbientMix {
   readonly insects: number;
   readonly gulls: number;
   readonly horn: number;
+  /** Rain on the road, the roofs and the car. */
+  readonly rain: number;
   /** 0 in the open air to 1 shut inside a vehicle: how much of the top end is lost. */
   readonly muffle: number;
 }
 
-export const SILENT: AmbientMix = { surf: 0, wind: 0, traffic: 0, insects: 0, gulls: 0, horn: 0, muffle: 0 };
+export const SILENT: AmbientMix = { surf: 0, wind: 0, traffic: 0, insects: 0, gulls: 0, horn: 0, rain: 0, muffle: 0 };
 
 /** Surf is at full strength on the shore and gone this far inland, in metres. */
 export const SURF_REACH = 140;
@@ -61,18 +65,21 @@ export function ambientMix(scene: AmbientScene): AmbientMix {
   const character = scene.district ? CHARACTER[scene.district] : NOWHERE;
   const nearShore = 1 - clamp01(scene.shore / SURF_REACH);
   const dark = darkness(scene.nightProgress);
+  const rain = clamp01(scene.rain ?? 0);
   const rush = scene.driving ? clamp01(Math.abs(scene.speed) / WIND_FULL_SPEED) : 0;
   return {
     // Squared: surf fades quickly as she leaves the water behind.
     surf: nearShore * nearShore,
     // The District's own breeze, plus the air past the car at speed.
-    wind: clamp01(character.wind * 0.6 + rush * 0.7),
+    wind: clamp01(character.wind * 0.6 + rush * 0.7 + rain * 0.35),
     // The town quietens in the small hours, but never falls silent.
     traffic: character.traffic * (1 - 0.4 * dark),
-    insects: character.insects * (0.35 + 0.65 * dark),
+    // Rain silences the insects and sends the gulls to shelter.
+    insects: character.insects * (0.35 + 0.65 * dark) * (1 - 0.8 * rain),
     // Gulls are birds of the shore and of daylight.
-    gulls: character.gulls * (0.3 + 0.7 * nearShore) * (1 - 0.85 * dark),
+    gulls: character.gulls * (0.3 + 0.7 * nearShore) * (1 - 0.85 * dark) * (1 - rain),
     horn: character.horn,
+    rain,
     muffle: scene.driving ? 1 : 0,
   };
 }

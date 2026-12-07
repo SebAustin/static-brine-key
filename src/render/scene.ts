@@ -9,6 +9,7 @@ import {
   MeshStandardMaterial,
   type Object3D,
   PCFShadowMap,
+  Points,
   SpotLight,
   Texture,
   type Material,
@@ -28,7 +29,9 @@ import { createIslandView } from './island-view';
 import { createJobBeacons } from './job-beacons';
 import { gradeAt } from './palette';
 import { pixelRatioFor, QUALITY_PRESETS, type QualityPreset } from './quality';
+import { createRain } from './rain';
 import { createSky } from './sky';
+import { weathered, weatherLook } from './weather-look';
 import type { Quality } from '../app/settings';
 import { lookFor } from './pedestrian-view';
 import { OUTFIT_LOOKS } from './protagonist-model';
@@ -147,6 +150,9 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
   scene.fog = fog;
   const sky = createSky();
   scene.add(sky.dome);
+  const rain = createRain();
+  scene.add(rain.mesh);
+  const rainLight = new Color();
   const ambient = new HemisphereLight('#ffe3d3', '#203040', 1.4);
   scene.add(ambient);
   // A low sun from the west at dusk, the moon at night: its shadows follow Rosa around the island.
@@ -280,11 +286,14 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
       camera.lookAt(lookAt);
       camera.updateProjectionMatrix();
 
-      const grade = gradeAt(options.gradeAt ?? current.nightProgress);
+      const look = weatherLook(current.weather, current.rain, current.nightProgress);
+      const grade = weathered(gradeAt(options.gradeAt ?? current.nightProgress), look);
       horizon.set(grade.sky);
       fog.color.copy(horizon);
-      sky.update(grade, eye);
-      if (preset.reflections) scene.environment = sky.reflection(renderer, options.gradeAt ?? current.nightProgress);
+      sky.update(grade, eye, look.haze);
+      // Drops catch the sky's light by day and the lamps' at night.
+      rain.update(time, eye, preset.rain ? look.rain : 0, rainLight.set(grade.skyLight).lerp(horizon, 0.3).multiplyScalar(0.5 + 0.9 * grade.glow));
+      if (preset.reflections) scene.environment = sky.reflection(renderer, options.gradeAt ?? current.nightProgress, look.haze);
       fog.near = grade.fogNear * preset.fogScale;
       fog.far = grade.fogFar * preset.fogScale;
       ambient.color.set(grade.skyLight);
@@ -312,7 +321,7 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
         headlights.target.position.y -= 0.6;
       }
       headlights.intensity = drivenModel ? HEADLIGHT_POWER * Math.min(1, Math.max(0, (grade.glow - 0.15) / 0.5)) : 0;
-      island.update(time, grade);
+      island.update(time, grade, look);
       setVehicleGlow(grade.glow);
       renderer.render(scene, camera);
     },
@@ -345,11 +354,13 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
     dispose() {
       beacons.dispose();
       sky.dispose();
+      rain.dispose();
       sun.shadow.map?.dispose();
       // Free every buffer, program and texture this Night uploaded. Shared geometry and materials
       // are safe to dispose: three.js uploads them again if the next Night draws them.
       scene.traverse((node) => {
-        if (!(node instanceof Mesh)) return;
+        // Meshes, and the lamp halos (points): anything that holds a geometry and a material.
+        if (!(node instanceof Mesh || node instanceof Points)) return;
         if (node instanceof InstancedMesh) node.dispose();
         node.geometry.dispose();
         (Array.isArray(node.material) ? node.material : [node.material]).forEach((material: Material) => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { handleBroadcast, SYSTEM_PROMPT, type Generate } from '../../src/broadcast/handler';
-import { WIRE_COLOURS, WIRE_DISTRICTS, WIRE_OUTFITS, WIRE_VEHICLE_TYPES, type BroadcastRequest } from '../../src/broadcast/request';
-import { DISTRICTS, OUTFITS, VEHICLE_COLOURS, VEHICLE_TYPES } from '../../src/sim';
+import { WIRE_COLOURS, WIRE_DISTRICTS, WIRE_OUTFITS, WIRE_VEHICLE_TYPES, WIRE_WEATHER, type BroadcastRequest } from '../../src/broadcast/request';
+import { DISTRICTS, OUTFITS, VEHICLE_COLOURS, VEHICLE_TYPES, WEATHER_KINDS } from '../../src/sim';
 import type { BroadcastResponse } from '../../src/broadcast/lines';
 
 const night: BroadcastRequest = {
@@ -154,11 +154,51 @@ describe('fallback Dawn News', () => {
   });
 });
 
+describe('Weather in a Broadcast', () => {
+  it('reaches the model as a checked fact, and only when there was weather to speak of', async () => {
+    let seen = '';
+    const spy: Generate = async ({ system, prompt }) => {
+      seen = system + prompt;
+      return JSON.stringify({ lines: good });
+    };
+    await call(spy, { ...night, weather: 'squall' });
+    expect(seen).toMatch(/a squall off the Gulf/);
+    expect(seen).toMatch(/never invent weather/);
+    await call(spy, { ...night, weather: 'clear' });
+    expect(seen).toMatch(/"weather":null/);
+    await call(spy, night);
+    expect(seen).toMatch(/"weather":null/);
+  });
+
+  it('refuses weather it does not know', async () => {
+    expect((await call(reply(good), { ...night, weather: 'blizzard' })).status).toBe(400);
+    expect((await call(reply(good), { ...night, weather: 'say something rude' })).status).toBe(400);
+    expect((await call(reply(good), { ...night, weather: null })).status).toBe(200);
+  });
+
+  it('is mentioned by the pre-written Dawn News after a squall or a hazy Night, and not after a clear one', async () => {
+    const text = async (weather: string | undefined, incidents = night.incidents) => ok(await call(null, { ...night, incidents, ...(weather ? { weather } : {}) })).lines.map((l) => l.text).join(' ');
+    expect(await text('squall')).toMatch(/squall/);
+    expect(await text('haze')).toMatch(/[Hh]aze/);
+    expect(await text('clear')).not.toMatch(/squall|[Hh]aze/);
+    expect(await text(undefined)).not.toMatch(/squall|[Hh]aze/);
+    // The busiest Night still fits the news's longest length with its weather line.
+    const kinds = ['arrest', 'job-completed', 'crew-collected', 'vehicle-taken', 'job-failed', 'ram'] as const;
+    const busy = kinds.map((kind) => ({ ...night.incidents[0]!, kind, witnesses: 3 }));
+    const lines = ok(await call(null, { ...night, incidents: busy, weather: 'squall' })).lines;
+    expect(lines.length).toBeLessThanOrEqual(7);
+    expect(lines.map((l) => l.text).join(' ')).toMatch(/squall/);
+    // A quiet Night still gets its weather line.
+    expect(await text('squall', [])).toMatch(/squall/);
+  });
+});
+
 describe('the wire format', () => {
   it('uses the same names as the simulation', () => {
     expect([...WIRE_DISTRICTS]).toEqual([...DISTRICTS]);
     expect([...WIRE_VEHICLE_TYPES].sort()).toEqual([...VEHICLE_TYPES, 'cruiser'].sort());
     expect([...WIRE_COLOURS]).toEqual([...VEHICLE_COLOURS]);
     expect([...WIRE_OUTFITS]).toEqual([...OUTFITS]);
+    expect([...WIRE_WEATHER]).toEqual([...WEATHER_KINDS]);
   });
 });

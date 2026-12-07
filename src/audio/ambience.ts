@@ -37,7 +37,7 @@ export function createAmbience(): Ambience {
   let context: AudioContext | null = null;
   let master: GainNode | null = null;
   let cabin: BiquadFilterNode | null = null;
-  let voices: Record<'surf' | 'wind' | 'traffic' | 'insects', GainNode> | null = null;
+  let voices: Record<'surf' | 'wind' | 'traffic' | 'insects' | 'rain', GainNode> | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
   let mix: AmbientMix = SILENT;
   let paused = false;
@@ -109,7 +109,12 @@ export function createAmbience(): Ambience {
     sway(ctx, rattle.gain, 9.4, 0.15);
     const insects = bed(ctx, hiss, new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 5200, Q: 9 }), rattle);
 
-    voices = { surf, wind, traffic, insects };
+    // Rain: a broad, bright hiss with the very top taken off, so it is a downpour and not static.
+    const drops = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 6500, Q: 0.4 });
+    drops.connect(cabin);
+    const rain = bed(ctx, hiss, new BiquadFilterNode(ctx, { type: 'highpass', frequency: 900, Q: 0.4 }), drops);
+
+    voices = { surf, wind, traffic, insects, rain };
   };
 
   /** A level that rises and falls away again: one call. */
@@ -160,6 +165,7 @@ export function createAmbience(): Ambience {
     voices.wind.gain.setTargetAtTime(mix.wind * 0.5, now, GLIDE);
     voices.traffic.gain.setTargetAtTime(mix.traffic * 0.55, now, GLIDE);
     voices.insects.gain.setTargetAtTime(mix.insects * 1.4, now, GLIDE);
+    voices.rain.gain.setTargetAtTime(mix.rain * 0.22, now, GLIDE);
     cabin.frequency.setTargetAtTime(OPEN_AIR_HZ + (IN_A_CAR_HZ - OPEN_AIR_HZ) * mix.muffle, now, 0.25);
     if (now >= nextGull) {
       if (mix.gulls > 0.05) gull(ctx, mix.gulls);

@@ -34,7 +34,7 @@ export interface StationOptions {
   readonly voice: Voice;
   /** The first Night: Rosa runs through the controls. */
   readonly primer: boolean;
-  readonly context: () => { readonly debt: number; readonly moneyEarned: number };
+  readonly context: () => { readonly debt: number; readonly moneyEarned: number; readonly weather?: 'clear' | 'haze' | 'squall' | null };
 }
 
 /** Rosa reacts at most this often, so a burst of milestones doesn't become chatter. */

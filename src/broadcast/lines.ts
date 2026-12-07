@@ -57,6 +57,8 @@ export interface BroadcastFacts {
   readonly jobsFailed: readonly string[];
   /** The first Incident of each kind, with its own place and look (so a line about an arrest names the arrest's car). */
   readonly first: Readonly<Partial<Record<WireIncident['kind'], IncidentDetail>>>;
+  /** The Night's Weather in plain words ("a squall off the Gulf"), or null when it was clear or isn't known. */
+  readonly weather: string | null;
 }
 
 export interface TriggerDetail extends IncidentDetail {
@@ -121,6 +123,7 @@ export function factsFor(request: BroadcastRequest): BroadcastFacts {
     ending: request.ending,
     debt: request.debt,
     moneyEarned: request.moneyEarned,
+    weather: request.weather === 'haze' ? 'thick haze' : request.weather === 'squall' ? 'a squall off the Gulf' : null,
     counts,
     witnesses: request.incidents.reduce((n, i) => n + i.witnesses, 0),
     districts: [...new Set(request.incidents.flatMap((i) => (i.district ? [DISTRICT_NAMES[i.district]!] : [])))],
