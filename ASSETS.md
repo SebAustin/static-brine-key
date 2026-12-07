@@ -30,6 +30,8 @@ Each track is a 32-bar loop played twice: an intro, a groove, the full band, the
 lead melody is written out from the track's seed by [`src/audio/score.ts`](src/audio/score.ts),
 so it is the same every time it plays.
 
+The ambient sound bed (surf, wind, traffic hum, insects, gulls, a ship's horn) is likewise synthesised in the browser by [`src/audio/ambience.ts`](src/audio/ambience.ts) from filtered noise and oscillators (Claude Code, ticket 22, 2026-12-07, MIT). No samples, recordings or model-generated audio are used.
+
 The station sting (tuning static and a two-note chime) is synthesised in `music.ts` with the same
 licence.
 

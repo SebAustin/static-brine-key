@@ -1,8 +1,10 @@
 import './styles.css';
 import { advanceClock } from './app/fixed-step';
 import { clearSave, loadSave, storeSave } from './app/save-store';
-import { hasChosenQuality, loadSettings, startingQuality, storeSettings, withUrlOverrides, type Settings } from './app/settings';
+import { ambienceWanted, hasChosenQuality, loadSettings, startingQuality, storeSettings, withUrlOverrides, type Settings } from './app/settings';
 import { tuneIn } from './app/station';
+import { ambientMix, shoreDistance, type AmbientMix } from './audio/ambient-mix';
+import { createAmbience } from './audio/ambience';
 import { mixer } from './audio/mixer';
 import { createVoice } from './audio/voice';
 import { lineItem, narrate } from './ui/narration';
@@ -17,6 +19,7 @@ import { createKeyboardInput } from './input/keyboard';
 import { createWorldView, type FrameStats } from './render/scene';
 import {
   brineKey,
+  districtAt,
   buyUpgrade,
   createSimulation,
   initSimulation,
@@ -52,6 +55,8 @@ declare global {
       readonly stats: () => FrameStats;
       /** Milliseconds each recent frame's own work took (simulation, scene, HUD), newest last. */
       readonly frameWork: () => readonly number[];
+      /** The ambient mix being played, or null with `?ambience=off`. */
+      readonly ambience: () => AmbientMix | null;
       readonly paused: () => boolean;
     };
   }
@@ -346,6 +351,19 @@ async function playNight({ save, seed, spawn, persist, startingHeat }: NightOpti
     primer: save.night === 1 && persist,
     context: () => ({ debt: save.debt, moneyEarned: sim.snapshot().stats.moneyEarned }),
   });
+  // The island's own sound, under the radio: surf, wind, the town, the insects.
+  const ambience = ambienceWanted(window.location.search) ? createAmbience() : null;
+  const stopWaitingForAmbience = (): void => {
+    window.removeEventListener('keydown', startAmbience);
+    window.removeEventListener('pointerdown', startAmbience);
+  };
+  // Browsers start audio only after the player does something: her first key press or click.
+  const startAmbience = (): void => {
+    ambience?.start();
+    stopWaitingForAmbience();
+  };
+  window.addEventListener('keydown', startAmbience);
+  window.addEventListener('pointerdown', startAmbience);
   const hud = createHud(document.body);
   const maps = createIslandMaps(layout, minimap, fullMap);
   const keyboard = createKeyboardInput(window, () => settings.keys);
@@ -359,6 +377,7 @@ async function playNight({ save, seed, spawn, persist, startingHeat }: NightOpti
     paused = true;
     keyboard.clear();
     station.pause(true);
+    ambience?.pause(true);
     if (maps.isFullMapOpen) maps.toggleFullMap();
     element('[data-pause="reason"]').textContent = reason;
     quitArmed = false;
@@ -372,6 +391,7 @@ async function playNight({ save, seed, spawn, persist, startingHeat }: NightOpti
     pauseScreen.hidden = true;
     keyboard.clear();
     station.pause(false);
+    ambience?.pause(false);
     // The paused time is not simulated: the next frame starts from now.
     lastTime = performance.now();
   };
@@ -441,12 +461,14 @@ async function playNight({ save, seed, spawn, persist, startingHeat }: NightOpti
   let dawnForced = false;
   /** How long each recent frame's own work took, for the performance report. */
   const frameWork: number[] = [];
+  let heard: AmbientMix | null = null;
   window.__static = Object.freeze({
     snapshot: () => sim.snapshot(),
     dawn: () => void (dawnForced = true),
     cue: (trigger: UndertowTrigger) => station.cue(sim.snapshot().tick, trigger),
     stats: () => view.stats(),
     frameWork: () => [...frameWork],
+    ambience: () => heard,
     paused: () => paused,
   });
 
@@ -462,6 +484,8 @@ async function playNight({ save, seed, spawn, persist, startingHeat }: NightOpti
     document.removeEventListener('visibilitychange', onHidden);
     nightHooks.applyQuality = undefined;
     view.dispose();
+    stopWaitingForAmbience();
+    ambience?.dispose();
     station.dawn();
     const before = sim.snapshot().stats;
     const { save: next, incidents: undrained } = sim.endNight();
@@ -502,6 +526,18 @@ async function playNight({ save, seed, spawn, persist, startingHeat }: NightOpti
     const dawning = current.dawn || dawnForced;
     if (step.ticks > 0 && !dawning) station.observe(current.tick, current.heat, sim.drainIncidents());
     view.render(previous, current, step.alpha, frameSeconds);
+    if (ambience) {
+      const { x, z } = current.protagonist.position;
+      ambience.set(
+        (heard = ambientMix({
+          district: districtAt(layout, x, z),
+          shore: shoreDistance(layout, x, z),
+          driving: current.vehicle !== null,
+          speed: current.vehicle?.speed ?? 0,
+          nightProgress: current.nightProgress,
+        })),
+      );
+    }
     hud.update(current);
     maps.update(current);
     if (dawning) endTheNight();

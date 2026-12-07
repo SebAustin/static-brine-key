@@ -1,8 +1,8 @@
 import { DEFAULT_KEYS, DEFAULT_PAD, readKeyBindings, readPadBindings, type KeyBindings, type PadBindings } from '../input/bindings';
 import type { SaveStorage } from './save-store';
 
-/** The four volume channels, each 0 (silent) to 1 (full). */
-export const VOLUME_CHANNELS = ['music', 'broadcasts', 'effects', 'rosa'] as const;
+/** The five volume channels, each 0 (silent) to 1 (full). */
+export const VOLUME_CHANNELS = ['music', 'broadcasts', 'effects', 'rosa', 'ambience'] as const;
 export type VolumeChannel = (typeof VOLUME_CHANNELS)[number];
 export type Volumes = Readonly<Record<VolumeChannel, number>>;
 
@@ -11,6 +11,7 @@ export const VOLUME_LABELS: Readonly<Record<VolumeChannel, string>> = {
   broadcasts: 'Broadcasts (Dex, Dawn News)',
   effects: 'Effects',
   rosa: 'Rosa',
+  ambience: 'Ambience (surf, wind, the town)',
 };
 
 export const QUALITY_LEVELS = ['low', 'medium', 'high'] as const;
@@ -29,7 +30,7 @@ export interface Settings {
 }
 
 export const SETTINGS_KEY = 'static.settings';
-export const DEFAULT_VOLUMES: Volumes = { music: 0.7, broadcasts: 1, effects: 0.8, rosa: 1 };
+export const DEFAULT_VOLUMES: Volumes = { music: 0.7, broadcasts: 1, effects: 0.8, rosa: 1, ambience: 0.7 };
 export const DEFAULT_SETTINGS: Settings = {
   broadcasts: true,
   music: true,
@@ -100,6 +101,11 @@ export function storeSettings(storage: SaveStorage, settings: Settings): void {
   } catch {
     // Private mode or a full quota: the choice lasts this visit only.
   }
+}
+
+/** `?ambience=off` silences the ambient sound bed for one visit (tests, filming). */
+export function ambienceWanted(search: string): boolean {
+  return new URLSearchParams(search).get('ambience') !== 'off';
 }
 
 /** `?broadcasts=off` and `?music=off` override the stored choice for one visit (tests, filming). */

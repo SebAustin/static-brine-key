@@ -38,7 +38,7 @@ describe('settings', () => {
     expect(loadSettings(memory({ [SETTINGS_KEY]: 'not json' }))).toEqual(DEFAULT_SETTINGS);
     expect(readSettings({ broadcasts: 'no', music: false })).toEqual({ ...DEFAULT_SETTINGS, music: false });
     // Volumes are clamped to 0..1; a bad one falls back alone.
-    expect(readSettings({ volume: { music: 3, broadcasts: -1, effects: 'loud' } }).volume).toEqual({ music: 1, broadcasts: 0, effects: DEFAULT_VOLUMES.effects, rosa: DEFAULT_VOLUMES.rosa });
+    expect(readSettings({ volume: { music: 3, broadcasts: -1, effects: 'loud' } }).volume).toEqual({ music: 1, broadcasts: 0, effects: DEFAULT_VOLUMES.effects, rosa: DEFAULT_VOLUMES.rosa, ambience: DEFAULT_VOLUMES.ambience });
     expect(readSettings({ quality: 'ultra' }).quality).toBe('medium');
     // A broken binding falls back to that action's default; Escape can never be stored as one.
     const keys = readSettings({ keys: { throttle: ['KeyI', null], brake: 'S', map: ['Escape', null] } }).keys;

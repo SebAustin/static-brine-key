@@ -2,8 +2,8 @@ import { DEFAULT_VOLUMES, type VolumeChannel, type Volumes } from '../app/settin
 import type { Speaker } from '../broadcast/lines';
 
 /**
- * The game's four volume channels, shared by everything that makes a sound: the radio (music and
- * the station sting), and the voice (Rosa, and the Broadcast speakers). A change in the settings
+ * The game's volume channels, shared by everything that makes a sound: the radio (music and the
+ * station sting), the voice (Rosa, and the Broadcast speakers) and the ambient sound bed. A change in the settings
  * reaches whatever is playing at once.
  */
 export interface Mixer {
