@@ -280,11 +280,6 @@ export function bakedFigure(look: Look, pose: Pose, poseName: string): Mesh {
   return new Mesh(geometry, toonPainted());
 }
 
-/** A figure sitting at the wheel, baked: a driver never moves their limbs. */
-export function seatedFigure(look: Look): Mesh {
-  return bakedFigure(look, SEATED, 'seated');
-}
-
 /** Mid-stride, for someone too far away for their legs to be seen moving. */
 export const FAR_POSE: Pose = gaitPose(Math.PI / 2, 1.4);
 /** Standing still. */

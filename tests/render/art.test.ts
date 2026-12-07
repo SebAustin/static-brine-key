@@ -1,7 +1,8 @@
 import { Box3, Color } from 'three';
 import { describe, expect, it } from 'vitest';
 import { brineKey, districtAt, DISTRICTS, OUTFITS, VEHICLE_SPECS, type Obstacle } from '../../src/sim';
-import { advancePhase, createCharacter, gaitPose, HEAD_TOP, lookKey, SEATED, seatedFigure, strideLength } from '../../src/render/character-rig';
+import { advancePhase, createCharacter, gaitPose, HEAD_TOP, lookKey, SEATED, strideLength } from '../../src/render/character-rig';
+import { codeBuiltSeated } from '../../src/render/people';
 import {
   BOAT_ROAD_CLEARANCE,
   boats,
@@ -125,7 +126,7 @@ describe('the character rig', () => {
     expect(SEATED.hip[0]).toBeGreaterThan(1.2);
     expect(SEATED.knee[0]).toBeGreaterThan(1.2);
     // Baked into one mesh, the seated figure is shorter than the standing one and reaches forward.
-    const seated = new Box3().setFromObject(seatedFigure(OUTFIT_LOOKS['pink-jacket']));
+    const seated = new Box3().setFromObject(codeBuiltSeated(OUTFIT_LOOKS['pink-jacket']).root);
     const standing = createCharacter(OUTFIT_LOOKS['pink-jacket']);
     standing.pose(gaitPose(0, 0));
     const upright = new Box3().setFromObject(standing.root);

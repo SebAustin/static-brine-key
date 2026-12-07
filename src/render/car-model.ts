@@ -1,10 +1,10 @@
-import { BoxGeometry, Color, CylinderGeometry, Group, Mesh, MeshBasicMaterial, Quaternion, SphereGeometry, Vector3, type MeshToonMaterial } from 'three';
+import { BoxGeometry, Color, CylinderGeometry, Group, Mesh, MeshBasicMaterial, Quaternion, SphereGeometry, Vector3, type Material, type MeshToonMaterial } from 'three';
 import { VEHICLE_SPECS, wheelMountPoints, type VehicleState } from '../sim';
-import { HEAD_TOP, seatedFigure, type Look } from './character-rig';
+import type { Look } from './character-rig';
 import { merge, part } from './kit';
 import { toon, toonPainted } from './toon';
 import { PAINT } from './vehicle-colours';
-import { vehicleGeometry } from './vehicle-models';
+import { codeBuiltModels, type Figure, type Finish, type ModelSource } from './models';
 
 export interface CarModel {
   readonly root: Group;
@@ -18,7 +18,7 @@ export interface CarModel {
    * only asked for when the driver changes.
    */
   seat(driver: string | null, look: () => Look): void;
-  /** Free what this car alone owns (its paint and lamps), once it has left the scene. */
+  /** Free what this car alone owns (its paint, lamps and driver), once it has left the scene. */
   dispose(): void;
 }
 
@@ -85,30 +85,25 @@ function createLightBar(width: number, roof: number): { bar: Group; red: MeshToo
 }
 
 /**
- * A vehicle drawn from its type's model (see vehicle-models.ts) in its paint, mirroring the physics
- * state: damage darkens the paint and makes it smoke, a police car's bar flashes on a call, and
- * whoever is driving sits at the wheel.
+ * A vehicle drawn from its type's shape (from `models`) in its paint, mirroring the physics state:
+ * damage darkens the paint and makes it smoke, a police car's bar flashes on a call, and whoever is
+ * driving sits at the wheel.
  */
-export function createCarModel(vehicle: Pick<VehicleState, 'type' | 'colour' | 'owner'>): CarModel {
+export function createCarModel(vehicle: Pick<VehicleState, 'type' | 'colour' | 'owner'>, models: ModelSource = codeBuiltModels): CarModel {
   const spec = VEHICLE_SPECS[vehicle.type];
   const h = spec.halfExtents;
   const police = vehicle.owner === 'police';
-  const shapes = vehicleGeometry(vehicle.type, h, police);
+  const shape = models.vehicle(vehicle.type, police);
   const root = new Group();
   const paint = new Color(PAINT[vehicle.colour]);
   let shownColour = vehicle.colour;
   const bodyMaterial = toon(paint, {}, true);
-
-  root.add(
-    new Mesh(shapes.paint, bodyMaterial),
-    new Mesh(shapes.trim, toonPainted()),
-    new Mesh(shapes.glass, glassMaterial),
-    new Mesh(shapes.lights, lightMaterial),
-  );
+  const finishes: Readonly<Record<Finish, Material>> = { paint: bodyMaterial, trim: toonPainted(), glass: glassMaterial, lights: lightMaterial };
+  root.add(...shape.parts.map((shaped) => new Mesh(shaped.geometry, finishes[shaped.finish])));
   const smoke = createSmoke();
   smoke.position.set(0, h.y, h.z * 0.6);
   root.add(smoke);
-  const lights = police ? createLightBar(h.x * 2, shapes.roof) : null;
+  const lights = police ? createLightBar(h.x * 2, shape.roof) : null;
   if (lights) root.add(lights.bar);
 
   const mounts = wheelMountPoints(spec);
@@ -120,9 +115,9 @@ export function createCarModel(vehicle: Pick<VehicleState, 'type' | 'colour' | '
   });
 
   const seatAnchor = new Group();
-  seatAnchor.position.set(0, shapes.seat.y - HEAD_TOP, shapes.seat.z);
+  seatAnchor.position.set(0, shape.seat.y, shape.seat.z);
   root.add(seatAnchor);
-  let driver: { id: string; figure: Mesh } | null = null;
+  let driver: { id: string; figure: Figure } | null = null;
 
   const from = new Quaternion();
   const to = new Quaternion();
@@ -135,14 +130,18 @@ export function createCarModel(vehicle: Pick<VehicleState, 'type' | 'colour' | '
     root,
     seat(id, look) {
       if ((driver?.id ?? null) === id) return;
-      if (driver) seatAnchor.remove(driver.figure);
+      if (driver) {
+        seatAnchor.remove(driver.figure.root);
+        driver.figure.dispose();
+      }
       driver = null;
       if (id === null) return;
-      const figure = seatedFigure(look());
-      seatAnchor.add(figure);
+      const figure = models.seated(look());
+      seatAnchor.add(figure.root);
       driver = { id, figure };
     },
     dispose() {
+      driver?.figure.dispose();
       bodyMaterial.dispose();
       lights?.red.dispose();
       lights?.blue.dispose();

@@ -1,6 +1,7 @@
 import { Group } from 'three';
 import type { Outfit, ProtagonistState } from '../sim';
-import { advancePhase, createCharacter, gaitPose, type Character, type Look } from './character-rig';
+import type { Look } from './character-rig';
+import { codeBuiltModels, type ModelSource, type Person } from './models';
 
 /**
  * Rosa's four outfits. Each must read differently at a glance, because a change of clothes is how
@@ -24,17 +25,16 @@ export interface ProtagonistModel {
 /** How far her body's centre sits above her feet (the physics capsule's half-height). */
 const CENTRE_HEIGHT = 0.9;
 
-export function createProtagonistModel(): ProtagonistModel {
+export function createProtagonistModel(models: ModelSource = codeBuiltModels): ProtagonistModel {
   const root = new Group();
   root.visible = false;
-  const figures = new Map<Outfit, Character>();
-  let shown: Character | null = null;
-  let phase = 0;
+  const figures = new Map<Outfit, Person>();
+  let shown: Person | null = null;
 
-  const wear = (outfit: Outfit): Character => {
+  const wear = (outfit: Outfit): Person => {
     let figure = figures.get(outfit);
     if (!figure) {
-      figure = createCharacter(OUTFIT_LOOKS[outfit]);
+      figure = models.person(OUTFIT_LOOKS[outfit]);
       figures.set(outfit, figure);
     }
     if (figure !== shown) {
@@ -57,15 +57,7 @@ export function createProtagonistModel(): ProtagonistModel {
       root.position.set(x, y - CENTRE_HEIGHT, z);
       root.rotation.y =
         previous.mode === current.mode ? previous.heading + (current.heading - previous.heading) * alpha : current.heading;
-      const speed = current.groundSpeed;
-      phase = advancePhase(phase, speed * frameSeconds, speed);
-      const airborne = Math.abs(current.verticalSpeed) > 1.5;
-      // In the air (a jump, a drop off a kerb): legs tucked, arms out.
-      figure.pose(
-        airborne
-          ? { hip: [0.6, 0.2], knee: [0.9, 0.5], shoulder: [0.4, 0.4], elbow: [0.6, 0.6], bob: 0, lean: 0.1 }
-          : gaitPose(phase, speed),
-      );
+      figure.move({ speed: current.groundSpeed, seconds: frameSeconds, airborne: Math.abs(current.verticalSpeed) > 1.5 });
     },
   };
 }

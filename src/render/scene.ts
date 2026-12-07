@@ -15,6 +15,7 @@ import {
 import { headingOf, VEHICLE_SPECS, type Snapshot, type VehicleState, type WorldLayout } from '../sim';
 import { createCarModel, setVehicleGlow, type CarModel } from './car-model';
 import type { Look } from './character-rig';
+import { codeBuiltModels, type ModelSource } from './models';
 import { createPedestrianLayer } from './pedestrian-view';
 import { createProtagonistModel } from './protagonist-model';
 import { chaseTarget, dampFactor } from './chase-camera';
@@ -92,6 +93,8 @@ export interface WorldViewOptions {
    */
   readonly gradeAt?: number;
   readonly quality?: Quality;
+  /** Where vehicles and people come from: the code-built ones unless another source is given. */
+  readonly models?: ModelSource;
 }
 
 /** Presentation only: reads snapshots, never changes the simulation (ADR-0005). */
@@ -118,9 +121,10 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
   island.showProps(preset.props);
 
   const cars = new Map<number, CarModel>();
-  const rosa = createProtagonistModel();
+  const models = options.models ?? codeBuiltModels;
+  const rosa = createProtagonistModel(models);
   scene.add(rosa.root);
-  const people = createPedestrianLayer();
+  const people = createPedestrianLayer(models);
   scene.add(people.root);
   const beacons = createJobBeacons();
   scene.add(beacons.root);
@@ -145,7 +149,7 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
         present.add(vehicle.id);
         let model = cars.get(vehicle.id);
         if (!model) {
-          model = createCarModel(vehicle);
+          model = createCarModel(vehicle, models);
           cars.set(vehicle.id, model);
           scene.add(model.root);
         }

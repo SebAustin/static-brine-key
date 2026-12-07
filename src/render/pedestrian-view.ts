@@ -1,7 +1,7 @@
 import { Group } from 'three';
 import { TICK_SECONDS, type PedestrianView } from '../sim';
-import { Mesh } from 'three';
-import { advancePhase, bakedFigure, createCharacter, FAR_POSE, gaitPose, STANDING, type Character, type Garment, type HairStyle, type Look } from './character-rig';
+import type { Garment, HairStyle, Look } from './character-rig';
+import { codeBuiltModels, type ModelSource, type Person } from './models';
 
 /**
  * Brine Key's locals. Each person's look is picked from their id, so the same person keeps the same
@@ -45,33 +45,16 @@ export interface PedestrianLayer {
   update(previous: readonly PedestrianView[], current: readonly PedestrianView[], alpha: number, frameSeconds: number, viewer?: { x: number; z: number }): void;
 }
 
-/**
- * Beyond FAR_FROM metres a person is drawn as one baked mesh (1 draw call) instead of the full
- * jointed rig (9); they come back to the rig inside NEAR_AGAIN. The gap stops a person on the
- * boundary flickering between the two.
- */
-const FAR_FROM = 40;
-const NEAR_AGAIN = 35;
-/** A far person moving faster than this (m/s) is shown mid-stride, slower standing. */
-const MOVING = 0.4;
-
 interface Walker {
-  readonly figure: Character;
-  /** The same person baked, shown when they are far away: mid-stride, or standing still. */
-  readonly far: { readonly walking: Mesh; readonly standing: Mesh };
-  /** The figure showing now: the rig, or one of the baked poses. */
-  shown: import('three').Object3D;
-  /** Which of the two is showing. */
-  distant: boolean;
-  /** Holds whichever of the two is showing; placed and turned as the person moves. */
+  readonly person: Person;
+  /** Holds the person; placed, turned and leaned as they move. */
   readonly root: Group;
-  phase: number;
   /** Smoothed speed, so one jerky tick doesn't flick the legs. */
   speed: number;
 }
 
 /** Draws pedestrians; adds and removes figures as people come and go around the Protagonist. */
-export function createPedestrianLayer(): PedestrianLayer {
+export function createPedestrianLayer(models: ModelSource = codeBuiltModels): PedestrianLayer {
   const root = new Group();
   const walkers = new Map<number, Walker>();
   return {
@@ -83,14 +66,12 @@ export function createPedestrianLayer(): PedestrianLayer {
         seen.add(p.id);
         let walker = walkers.get(p.id);
         if (!walker) {
-          const look = lookFor(p.id);
-          const figure = createCharacter(look);
-          const far = { walking: bakedFigure(look, FAR_POSE, 'far'), standing: bakedFigure(look, STANDING, 'standing') };
+          const person = models.person(lookFor(p.id), (p.id * 1.7) % (Math.PI * 2));
           const holder = new Group();
           // Turn to face the way they go first, then lean: so a lean is always forward.
           holder.rotation.order = 'YXZ';
-          holder.add(figure.root);
-          walker = { figure, far, shown: figure.root, distant: false, root: holder, phase: (p.id * 1.7) % (Math.PI * 2), speed: 0 };
+          holder.add(person.root);
+          walker = { person, root: holder, speed: 0 };
           walkers.set(p.id, walker);
           root.add(holder);
         }
@@ -106,20 +87,12 @@ export function createPedestrianLayer(): PedestrianLayer {
         const tickSpeed = Math.hypot(p.position.x - from.position.x, p.position.z - from.position.z) / TICK_SECONDS;
         walker.speed += (tickSpeed - walker.speed) * Math.min(1, frameSeconds * 8);
         const distance = viewer ? Math.hypot(x - viewer.x, z - viewer.z) : 0;
-        walker.distant = walker.distant ? distance > NEAR_AGAIN : distance > FAR_FROM;
-        const show = !walker.distant ? walker.figure.root : walker.speed > MOVING ? walker.far.walking : walker.far.standing;
-        if (show !== walker.shown) {
-          walker.root.remove(walker.shown);
-          walker.root.add(show);
-          walker.shown = show;
-        }
-        if (walker.distant) return;
-        walker.phase = advancePhase(walker.phase, walker.speed * frameSeconds, walker.speed);
-        walker.figure.pose(gaitPose(walker.phase, walker.speed));
+        walker.person.move({ speed: walker.speed, seconds: frameSeconds, distance });
       });
       walkers.forEach((walker, id) => {
         if (seen.has(id)) return;
         root.remove(walker.root);
+        walker.person.dispose();
         walkers.delete(id);
       });
     },
