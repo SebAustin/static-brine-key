@@ -20,6 +20,8 @@
     "perf": "tsx scripts/perf.ts",
     "screenshots": "tsx scripts/screenshots.ts",
     "play": "tsx scripts/play.ts",
+    "layout": "tsx scripts/layout.ts",
+    "listen": "tsx scripts/listen.ts",
     "voice:record": "tsx --env-file=.env.local scripts/record-clips.ts"
   },
   "engines": {

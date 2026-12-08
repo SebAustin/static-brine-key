@@ -21,7 +21,7 @@ Keep `src/sim` deterministic and free of presentation imports (`tests/architectu
 
 ## 3. Get it reviewed
 
-Dispatch reviewer subagents on the diff (`git diff main...` or the uncommitted diff), with `CODING_STANDARDS.md` if it exists. Tell them which commands they may run; a reviewer waiting on a permission prompt stalls until the user answers it.
+Dispatch reviewer subagents on the diff (`git diff main...` or the uncommitted diff), with `CODING_STANDARDS.md`. Tell them which commands they may run; a reviewer waiting on a permission prompt stalls until the user answers it.
 
 For anything a player sees or does, look and play yourself, against `pnpm preview`:
 - `pnpm screenshots` retakes the fixed views in `docs/screenshots/`. Look at each picture of anything the ticket could have touched; moving things (traffic, rain, flames) make every file differ a little between runs, so `git status` cannot tell you which ones matter. Pictures 12 onward exist only for this: each is a view that caught a real bug. Add a view when a ticket adds something no picture shows.
@@ -68,6 +68,12 @@ Watch the run for the pushed commit (`gh run watch` or `gh run list --commit <sh
 **Done:** CI reports success for the pushed commit. Then report to the user: what shipped, the numbers, what was found in review, and what is unverified.
 
 ## Gotchas
+
+- One ticket per session. Scratch scripts and what you learned about the island do not survive a long session's summary; `pnpm layout` prints where everything is (Districts, a spawn in each, water, roads, services, Landmarks) and the test switches.
+- Chromium tests render in software. A heavier frame shows up as Night-start timeouts when tests run in parallel; a test that passes alone is not flaky, it is slow. Find what made the frame heavier.
+- If no CI run exists two minutes after a push, check https://www.githubstatus.com before anything else: Actions outages drop runs silently.
+- `?heat=100` is for measuring and filming a search, not an arrest. In one 40-second test the police came within 8 m of a parked Rosa, made no arrest, and Heat fell from 5 to 1. The likely reason (not confirmed in the code) is that it raises Heat with no Witness Report, so the police have no description to match.
+- `pnpm listen` records ten seconds of ambience in each District to `test-results/listen/`. Levels are not ears: tell the user which recordings to hear.
 
 - Each Night is a fresh page load; tests drive the game through `window.__static` (`snapshot`, `stats`, `frameWork`, `paused`, `dawn`, `cue`). URL switches for tests: `?seed=`, `?spawn=x,z,heading`, `?heat=0..100`, `?grade=`, `?ai=off&music=off&broadcasts=off`.
 - Vite will not run two preview servers for one project: to compare two builds, serve the second `dist` with `python3 -m http.server`.
