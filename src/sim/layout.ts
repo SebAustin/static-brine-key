@@ -95,9 +95,27 @@ export function contains(rect: Rect, x: number, z: number): boolean {
   return x >= rect.minX && x <= rect.maxX && z >= rect.minZ && z <= rect.maxZ;
 }
 
-/** The District at a point, or null outside every District (e.g. on a test ground). */
+/** A road along a District's edge lies half in each District: this far over the line still counts as the open side. */
+const BORDER_ROAD = 10;
+
+/**
+ * The District at a point, or null outside every District (e.g. on a test ground). A District
+ * closed tonight has roadblocks at its edge, but the road along that edge is open and lies half
+ * inside it: on that road she is in the open District next door, not in the closed one.
+ */
 export function districtAt(layout: WorldLayout, x: number, z: number): District | null {
-  return layout.districts.find(({ area }) => contains(area, x, z))?.district ?? null;
+  const here = layout.districts.find(({ area }) => contains(area, x, z))?.district ?? null;
+  const closed = layout.closedDistricts ?? [];
+  if (here === null || !closed.includes(here)) return here;
+  const nextDoor = [
+    [x - BORDER_ROAD, z],
+    [x + BORDER_ROAD, z],
+    [x, z - BORDER_ROAD],
+    [x, z + BORDER_ROAD],
+  ]
+    .map(([nx, nz]) => layout.districts.find(({ area }) => contains(area, nx!, nz!))?.district ?? null)
+    .find((district) => district !== null && !closed.includes(district));
+  return nextDoor ?? here;
 }
 
 /** A flat proving ground with a ring of blocks to drive around: for tests and tuning. */

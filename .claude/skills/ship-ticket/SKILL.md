@@ -26,6 +26,7 @@ Dispatch reviewer subagents on the diff (`git diff main...` or the uncommitted d
 For anything a player sees or does, look and play yourself, against `pnpm preview`:
 - `pnpm screenshots` retakes the fixed views in `docs/screenshots/`. Look at each picture of anything the ticket could have touched; moving things (traffic, rain, flames) make every file differ a little between runs, so `git status` cannot tell you which ones matter. Pictures 12 onward exist only for this: each is a view that caught a real bug. Add a view when a ticket adds something no picture shows.
 - `pnpm play` plays a first visit with the keyboard and fails on a console error or a step that goes wrong. Its pictures go to `test-results/play/`.
+- `pnpm play:job` has the scripted bot play Jobs through the browser by pressing keys (`--night 2` offers a Snatch, done partly on foot). Read its log and look at the picture of each stage; use it for any change to Jobs, walking, prompts or the HUD.
 
 Wrong axes, mirrored signs, lamps standing in roads and Job beams dulled to grey have only ever been caught by eye.
 

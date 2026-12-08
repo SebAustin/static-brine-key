@@ -19,7 +19,7 @@ All the pictures are in [docs/screenshots](docs/screenshots), and `pnpm screensh
 |---|---|
 | **Gameplay** | [Play it](https://static-brine-key.vercel.app). One Night is 25 minutes; the first minute teaches the controls. [What is in the game](#what-is-in-the-game) lists everything. |
 | **Use of AI** | [How AI is used](#how-ai-is-used): every tool and model, what it did and where. In the game, a language model writes the news and the DJ's lines from what you actually did, and only that ([ADR-0006](docs/adr/0006-language-models-for-language-only.md)). |
-| **Technical execution** | [Testing](#testing), [Bot test runs](#bot-test-runs) and [Performance](#performance): 434 unit tests, 25 browser tests in three engines, 60 fps in every District. |
+| **Technical execution** | [Testing](#testing), [Bot test runs](#bot-test-runs) and [Performance](#performance): 438 unit tests, 25 browser tests in three engines, 60 fps in every District. |
 | **Architecture and code** | [Architecture](#architecture), the seven [decision records](docs/adr/), the [glossary](GLOSSARY.md) the code is named from, and the [spec and tickets](.scratch/static/) the game was built against. |
 
 The game needs no AI service to be judged: with the service down or over its spending cap, pre-written lines take over and it plays the same ([ADR-0002](docs/adr/0002-live-ai-behind-capped-server-with-fallback.md)). Add `?ai=off` to see that.
@@ -82,6 +82,7 @@ The Night pauses when the tab is hidden.
 | `pnpm bots` | Scripted bots play whole five-Night campaigns and check invariants every tick (see Bot test runs) |
 | `pnpm screenshots` | Take the screenshot suite again, against a running `pnpm preview` |
 | `pnpm play` | Play a first visit through a real browser with the keyboard and fail on any console error or step that goes wrong (`--engine webkit` or `firefox` for the others) |
+| `pnpm play:job` | The scripted bot plays Jobs through a real browser by pressing keys (`--night 2` for a Snatch, done partly on foot), logging each stage and saving a picture of it |
 | `pnpm layout` | Print where everything is on Brine Key: Districts and a spawn in each, water, roads, services, Landmarks, and the test switches |
 | `pnpm listen` | Record ten seconds of the ambient sound in each District and in a squall, and report how loud each is |
 | `pnpm perf` | Measure frame rate, frame work and draw calls in each District at peak Heat, and the download before the first frame, against a running `pnpm preview` (see Performance) |
@@ -239,7 +240,7 @@ How the live lines are kept honest:
 
 | What | How much | Run it |
 |---|---|---|
-| Unit tests | 434 tests in 49 files; the simulation core is covered at 97.7% of statements against a required 80% | `pnpm test`, `pnpm test:coverage` |
+| Unit tests | 438 tests in 49 files; the simulation core is covered at 97.7% of statements against a required 80% | `pnpm test`, `pnpm test:coverage` |
 | Architecture test | The simulation may not import presentation code or read the clock, the DOM or unseeded randomness | [tests/architecture.test.ts](tests/architecture.test.ts) |
 | Browser tests | 25 tests against the production build, passing in Chromium, WebKit and Firefox | `pnpm test:e2e`, `E2E_BROWSERS=chromium,webkit,firefox pnpm test:e2e` |
 | Bot test runs | Scripted bots play five-Night campaigns with invariants checked every tick | `pnpm bots` (see Bot test runs) |

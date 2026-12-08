@@ -202,3 +202,41 @@ describe('a Job car placed on the tick she presses interact', () => {
     expect(s.vehicles.some((v) => v.id === s.job!.vehicleId)).toBe(true);
   });
 });
+
+describe('where a Tail starts', () => {
+  it('always puts the marker behind the waiting car, never in its path', () => {
+    let tails = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const sim = newSim({ seed, layout: undefined, save: FULL_ISLAND, population: { ambient: false } });
+      sim
+        .snapshot()
+        .jobOffers.filter((offer) => offer.kind === 'tail')
+        .forEach((offer) => {
+          tails += 1;
+          if (offer.kind !== 'tail') return;
+          const { position, heading } = offer.target;
+          // How far along the car's own way ahead the marker lies: negative is behind it.
+          const ahead = (offer.marker.x - position.x) * Math.sin(heading) + (offer.marker.z - position.z) * Math.cos(heading);
+          expect(ahead, `seed ${seed}`).toBeLessThan(-30);
+        });
+    }
+    expect(tails).toBeGreaterThan(20);
+  });
+
+  it('lets her accept and sit still without being spotted', () => {
+    // The first forty seeds: accept each one's Tail from its marker and do nothing for ten seconds.
+    let played = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const offer = newSim({ seed, layout: undefined, save: FULL_ISLAND, population: { ambient: false } }).snapshot().jobOffers.find((o) => o.kind === 'tail');
+      if (!offer) continue;
+      const sim = newSim({ seed, layout: undefined, save: FULL_ISLAND, spawn: { position: offer.marker, heading: 0 }, population: { ambient: false } });
+      hold(sim, NEUTRAL_INPUT, SECOND);
+      pressInteract(sim);
+      if (sim.snapshot().job?.kind !== 'tail') continue;
+      played += 1;
+      const after = last(hold(sim, NEUTRAL_INPUT, 10 * SECOND));
+      expect(after.lastJobResult?.reason ?? null, `seed ${seed}`).not.toBe('spotted');
+    }
+    expect(played).toBeGreaterThan(6);
+  });
+});

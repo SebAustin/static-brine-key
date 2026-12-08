@@ -206,3 +206,41 @@ function brineDistrict(x: number, z: number) {
   const area = brineKey().districts.find(({ area: a }) => x >= a.minX && x <= a.maxX && z >= a.minZ && z <= a.maxZ);
   return area?.district ?? ('motel-strip' as const);
 }
+
+describe('the road along the edge of a closed District', () => {
+  it('counts as the open District beside it, so the HUD and the news never name a closed one', async () => {
+    const { brineKey, districtAt, nightLayout, unlocksFor } = await import('../../src/sim');
+    const whole = brineKey();
+    const nightTwo = nightLayout(whole, unlocksFor(2));
+    expect(nightTwo.closedDistricts).toContain('causeway');
+    // The avenue at x = 260 is the line between the Motel Strip and the Causeway, and it is open.
+    [258, 260, 262, 265].forEach((x) => expect(districtAt(nightTwo, x, -300), `x = ${x}`).toBe('motel-strip'));
+    // Well inside the closed District it is still the Causeway (the map says where the roadblocks are).
+    expect(districtAt(nightTwo, 400, -300)).toBe('causeway');
+    // With every District open the line is where it always was.
+    expect(districtAt(whole, 258, -300)).toBe('motel-strip');
+    expect(districtAt(whole, 262, -300)).toBe('causeway');
+    // The border between two closed Districts is still one of them.
+    expect(['causeway', 'backroads']).toContain(districtAt(nightTwo, 500, -60));
+  });
+});
+
+describe('the Jobs on offer', () => {
+  beforeAll(async () => {
+    const { initSimulation } = await import('../../src/sim');
+    await initSimulation();
+  });
+
+  it('always include every kind of Job open tonight, whatever the seed', async () => {
+    const { createSimulation, newSave } = await import('../../src/sim');
+    const open: Record<number, readonly string[]> = { 1: ['getaway'], 2: ['getaway', 'snatch'], 3: ['getaway', 'snatch', 'tail'], 4: ['getaway', 'snatch', 'tail'] };
+    for (const [night, kinds] of Object.entries(open)) {
+      for (let seed = 1; seed <= 12; seed++) {
+        const sim = createSimulation({ seed, save: { ...newSave(), night: Number(night) }, population: { ambient: false } });
+        const offered = new Set(sim.snapshot().jobOffers.map((offer) => offer.kind));
+        sim.dispose();
+        expect([...offered].sort(), `Night ${night}, seed ${seed}`).toEqual([...kinds].sort());
+      }
+    }
+  });
+});

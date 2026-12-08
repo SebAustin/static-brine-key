@@ -261,11 +261,11 @@ export function generateOffer(
     const dropOff = lanePoint(d.edge, d.along);
     if (kinds.length === 0) return { offer: null, rngState: rng };
     const kind: JobKind = kinds[Math.min(kinds.length - 1, Math.floor(kindRoll.value * kinds.length))]!;
-    // A Tail's marker is on the same street, a little behind where the car waits.
-    const marker =
-      kind === 'tail'
-        ? pavementPoint(w.edge, w.along >= TAIL_MARKER_BEHIND + 5 ? w.along - TAIL_MARKER_BEHIND : w.along + TAIL_MARKER_BEHIND)
-        : pavementPoint(m.edge, m.along);
+    // A Tail's marker is on the same street, a little behind where the car waits. Never in front:
+    // the car would set off straight past her and spot her before she had touched a key. A spot
+    // with no room behind it on its street is no place to start a Tail.
+    if (kind === 'tail' && w.along < TAIL_MARKER_BEHIND + 5) continue;
+    const marker = kind === 'tail' ? pavementPoint(w.edge, w.along - TAIL_MARKER_BEHIND) : pavementPoint(m.edge, m.along);
     const work = kind === 'snatch' ? kerbSpot(w.edge, w.along).position : lanePoint(w.edge, w.along);
     if (!clear(marker) || !clear(work) || !clear(dropOff) || distance(work, dropOff) < MIN_RUN || distance(marker, work) < 40) continue;
     const run = distance(marker, work) + distance(work, dropOff);
@@ -330,7 +330,11 @@ function stockOffers(
   let rng = rngState;
   while (stocked.length < MAX_OFFERS) {
     const avoid = [...stocked.flatMap((o) => [o.marker, workPoint(o), o.dropOff]), ...(near ? [near] : [])];
-    const made = generateOffer(graph, layout, id, avoid, rng, kinds);
+    // Offer every kind of Job open tonight before offering any kind twice: a Night that opens a new
+    // kind always has one on the map, and three offers are never three of the same.
+    const all = kinds ?? (['getaway', 'snatch', 'tail'] as const);
+    const missing = all.filter((kind) => !stocked.some((o) => o.kind === kind));
+    const made = generateOffer(graph, layout, id, avoid, rng, missing.length > 0 ? missing : all);
     rng = made.rngState;
     if (!made.offer) break;
     stocked.push(made.offer);
