@@ -19,6 +19,7 @@
     "bots": "tsx scripts/bots.ts",
     "perf": "tsx scripts/perf.ts",
     "screenshots": "tsx scripts/screenshots.ts",
+    "play": "tsx scripts/play.ts",
     "voice:record": "tsx --env-file=.env.local scripts/record-clips.ts"
   },
   "engines": {

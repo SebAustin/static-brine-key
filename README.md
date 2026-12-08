@@ -11,7 +11,7 @@ Static is a 3D browser game built for the [Ultimate AI Game Hackathon](https://s
 | ![Pelican Pier at dusk](docs/screenshots/02-pelican-pier-dusk.jpg) | ![A squall over the Marina](docs/screenshots/04-squall.jpg) | ![The refinery from the Causeway](docs/screenshots/06-refinery-from-the-causeway.jpg) |
 | ![The Marina at night](docs/screenshots/03-marina-night.jpg) | ![The Dawn News](docs/screenshots/10-dawn-news.jpg) | ![The map](docs/screenshots/11-map.jpg) |
 
-All eleven pictures are in [docs/screenshots](docs/screenshots), and `pnpm screenshots` takes them again.
+All the pictures are in [docs/screenshots](docs/screenshots), and `pnpm screenshots` takes them again. Pictures 12 onward are checking views: each has caught a real bug.
 
 ## For judges
 
@@ -81,6 +81,7 @@ The Night pauses when the tab is hidden.
 | `pnpm handling` | Print the hatchback's acceleration, braking and drift numbers, for tuning |
 | `pnpm bots` | Scripted bots play whole five-Night campaigns and check invariants every tick (see Bot test runs) |
 | `pnpm screenshots` | Take the screenshot suite again, against a running `pnpm preview` |
+| `pnpm play` | Play a first visit through a real browser with the keyboard and fail on any console error or step that goes wrong (`--engine webkit` or `firefox` for the others) |
 | `pnpm perf` | Measure frame rate, frame work and draw calls in each District at peak Heat, and the download before the first frame, against a running `pnpm preview` (see Performance) |
 
 ## Architecture

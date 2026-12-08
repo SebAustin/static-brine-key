@@ -21,9 +21,15 @@ Keep `src/sim` deterministic and free of presentation imports (`tests/architectu
 
 ## 3. Get it reviewed
 
-Dispatch reviewer subagents on the diff (`git diff main...` or the uncommitted diff), with `CODING_STANDARDS.md` if it exists. For anything a player sees, look at the screenshots in `test-results/` yourself: wrong axes, inverted parts and sideways leans have only ever been caught by eye.
+Dispatch reviewer subagents on the diff (`git diff main...` or the uncommitted diff), with `CODING_STANDARDS.md` if it exists. Tell them which commands they may run; a reviewer waiting on a permission prompt stalls until the user answers it.
 
-**Done:** every finding is fixed or answered with a reason, and `pnpm check` passes again.
+For anything a player sees or does, look and play yourself, against `pnpm preview`:
+- `pnpm screenshots` retakes the fixed views in `docs/screenshots/`. Look at each picture of anything the ticket could have touched; moving things (traffic, rain, flames) make every file differ a little between runs, so `git status` cannot tell you which ones matter. Pictures 12 onward exist only for this: each is a view that caught a real bug. Add a view when a ticket adds something no picture shows.
+- `pnpm play` plays a first visit with the keyboard and fails on a console error or a step that goes wrong. Its pictures go to `test-results/play/`.
+
+Wrong axes, mirrored signs, lamps standing in roads and Job beams dulled to grey have only ever been caught by eye.
+
+**Done:** every finding is fixed or answered with a reason, the screenshots of what the ticket touched have been looked at, `pnpm play` passes, and `pnpm check` passes again.
 
 ## 4. Engines and performance
 
