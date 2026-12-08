@@ -77,8 +77,6 @@ for (const place of PLACES) {
   await page.addInitScript(TAP);
   await page.goto(`${BASE}/?${place.query}&seed=7&ai=off&music=off&broadcasts=off`);
   await page.waitForFunction('(window.__static?.snapshot().tick ?? 0) > 30', null, { timeout: 120_000 });
-  // A key pressed in the first moments of a Night is not always taken: give it a second and a half.
-  await page.waitForTimeout(1500);
   // The first key press lets the browser start audio; E also gets her out of the car.
   await page.keyboard.press(place.onFoot ? 'KeyE' : 'ArrowLeft');
   // Let the levels glide to where the mix wants them before recording.

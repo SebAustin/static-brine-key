@@ -72,7 +72,7 @@ Watch the run for the pushed commit (`gh run watch` or `gh run list --commit <sh
 - One ticket per session. Scratch scripts and what you learned about the island do not survive a long session's summary; `pnpm layout` prints where everything is (Districts, a spawn in each, water, roads, services, Landmarks) and the test switches.
 - Chromium tests render in software. A heavier frame shows up as Night-start timeouts when tests run in parallel; a test that passes alone is not flaky, it is slow. Find what made the frame heavier.
 - If no CI run exists two minutes after a push, check https://www.githubstatus.com before anything else: Actions outages drop runs silently.
-- `?heat=100` is for measuring and filming a search, not an arrest. In one 40-second test the police came within 8 m of a parked Rosa, made no arrest, and Heat fell from 5 to 1. The likely reason (not confirmed in the code) is that it raises Heat with no Witness Report, so the police have no description to match.
+- `?heat=100` is for measuring and filming a search, not a chase or an arrest. It raises Heat with no Witness Report, so the police go to where the alarm was but have no description to match: they never pursue or arrest, and Heat cools (`tests/sim/heat.test.ts` pins this down). A real chase needs a real crime in front of a Witness.
 - `pnpm listen` records ten seconds of ambience in each District to `test-results/listen/`. Levels are not ears: tell the user which recordings to hear.
 
 - Each Night is a fresh page load; tests drive the game through `window.__static` (`snapshot`, `stats`, `frameWork`, `paused`, `dawn`, `cue`). URL switches for tests: `?seed=`, `?spawn=x,z,heading`, `?heat=0..100`, `?grade=`, `?ai=off&music=off&broadcasts=off`.

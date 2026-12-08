@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { initSimulation, NEUTRAL_INPUT, newSave, type Snapshot } from '../../src/sim';
-import { disposeSims, driven, goTo, hold, last, newSim, pressInteract, THROTTLE } from './helpers';
+import { initSimulation, NEUTRAL_INPUT, newSave, TICK_RATE, type Snapshot } from '../../src/sim';
+import { disposeSims, driven, FULL_ISLAND, goTo, hold, last, newSim, pressInteract, THROTTLE } from './helpers';
 import { KERB, NORTH, SECOND, SOUTH, stealVan, street } from './scenarios';
 
 beforeAll(async () => {
@@ -231,5 +231,27 @@ describe('the Heat display', () => {
     expect(['cold', 'searching', 'pursued']).toContain(heat.status);
     void driven;
     void THROTTLE;
+  });
+});
+
+describe('starting Heat (the measuring and filming switch)', () => {
+  it('brings a search with nobody to look for: no Report, no chase, no arrest, and Heat cools', () => {
+    const sim = newSim({ layout: undefined, save: FULL_ISLAND, seed: 7, startingHeat: 100 });
+    const start = sim.snapshot();
+    expect(start.heat.level).toBe(5);
+    expect(start.reports).toEqual([]);
+    const modes = new Set<string>();
+    // Forty seconds parked where the alarm was.
+    for (let tick = 0; tick < 40 * TICK_RATE; tick++) {
+      sim.tick(NEUTRAL_INPUT);
+      if (tick % 30 === 0) sim.snapshot().police.forEach((unit) => modes.add(unit.mode));
+    }
+    const end = sim.snapshot();
+    // No Witness described her, so no unit ever recognises her car.
+    expect(modes.has('search')).toBe(true);
+    expect(modes.has('pursue')).toBe(false);
+    expect(end.stats.arrests).toBe(0);
+    expect(end.reports).toEqual([]);
+    expect(end.heat.level).toBeLessThan(start.heat.level);
   });
 });

@@ -14,7 +14,7 @@ Music: The Undertow's own tracks, recorded from the game. No voice-over; Dex and
 | 0:06 | 8 s | Rosa's intro line over the title screen, subtitled. | New game from the title screen; record the first intro line |
 | 0:14 | 10 s | Driving the Motel Strip at night under the sodium lamps, drifting a corner. | `?grade=0.5&weather=clear` |
 | 0:24 | 8 s | She gets out, walks to a parked muscle car and takes it. A Witness turns to look. | Play Night 1; any parked car near pedestrians |
-| 0:32 | 10 s | Heat rises: cruisers behind her, lights going, down the main road. | `?seed=7&heat=100` starts at full Heat (`?heat=` only works together with `?seed=` or `?spawn=`) |
+| 0:32 | 10 s | Heat rises: cruisers behind her, lights going, down the main road. | Take a parked car in front of pedestrians and keep driving: a Witness's Report is what makes the police chase. (`?seed=7&heat=100` starts at full Heat but only brings a search: with no Report the police never recognise her.) |
 | 0:42 | 8 s | Into a respray shop: the car changes colour, the police drive past. | Amber square on the map |
 | 0:50 | 12 s | A Job: the green beam, the crew piling in for a Getaway, the drop-off. | Green diamond on the map |
 | 1:02 | 10 s | **Live.** Dex breaks into the music about the Job she just did; his subtitle on screen with the Live badge. | Finish a Job with AI on; record the segment |

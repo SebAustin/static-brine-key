@@ -88,6 +88,8 @@ export interface WorldState {
   readonly interaction: InteractionOffer;
   /** Interact is edge-triggered: a press counts once however long it is held. */
   readonly interactHeld: boolean;
+  /** She pressed interact while the Night was still settling: it is acted on the moment it has. */
+  readonly interactQueued: boolean;
   /** Incidents produced since the facade last drained them. */
   readonly pendingIncidents: readonly Incident[];
   /** Every Report filed by a Witness this Night, oldest first. */
@@ -187,11 +189,29 @@ function dressParkingSpots(spots: readonly ParkingSpot[], rngState: number): { c
   return { cars, rngState: state };
 }
 
+/** The widest a ground slab may be, in metres. */
+const GROUND_SLAB = 120;
+
 function buildWorld(layout: WorldLayout): RAPIER.World {
   const world = new RAPIER.World(GRAVITY);
   world.timestep = TICK_SECONDS;
+  // The ground is laid in slabs, not as one box. A single box the size of the island is so wide and
+  // thin that the walking controller loses precision against it: she sank a few centimetres and
+  // jammed after a step or two (small test grounds never showed it). Slabs share one flat top.
   const { halfX, halfZ } = layout.bounds;
-  world.createCollider(RAPIER.ColliderDesc.cuboid(halfX, 0.5, halfZ).setTranslation(0, -0.5, 0).setFriction(0.9));
+  const across = Math.max(1, Math.ceil((halfX * 2) / GROUND_SLAB));
+  const along = Math.max(1, Math.ceil((halfZ * 2) / GROUND_SLAB));
+  const slabX = halfX / across;
+  const slabZ = halfZ / along;
+  for (let i = 0; i < across; i++) {
+    for (let j = 0; j < along; j++) {
+      world.createCollider(
+        RAPIER.ColliderDesc.cuboid(slabX, 0.5, slabZ)
+          .setTranslation(-halfX + slabX * (2 * i + 1), -0.5, -halfZ + slabZ * (2 * j + 1))
+          .setFriction(0.9),
+      );
+    }
+  }
   layout.obstacles.forEach(({ centre, halfExtents, yaw }) => {
     world.createCollider(
       RAPIER.ColliderDesc.cuboid(halfExtents.x, halfExtents.y, halfExtents.z)
@@ -232,6 +252,9 @@ export interface CreateWorldOptions {
   /**
    * Start with this much Heat (0..MAX_HEAT), alerted at her start point as if an alarm had just
    * gone off. For frame-rate measurements and filming at peak Heat; the game always starts at 0.
+   * No Witness Report comes with it, so the police search where the alarm was but have no
+   * description to match: they never recognise her, never give chase and never arrest her, and
+   * Heat cools as it would after any alarm. A real chase needs a real crime.
    */
   readonly startingHeat?: number;
 }
@@ -323,6 +346,7 @@ export function createWorld(
       district: districtAt(layout, own.position.x, own.position.z),
       interaction: null,
       interactHeld: false,
+      interactQueued: false,
       pendingIncidents: [],
       reports: [],
       nextReportId: 0,
@@ -557,7 +581,11 @@ function maintainPopulation(state: WorldState, scene: PhysicsScene): WorldState 
 
 /** Advance one fixed tick. Deterministic: the same state, scene and input give the same result. */
 export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerInput): WorldState {
-  const pressed = input.interact && !state.interactHeld && state.tick >= SETTLE_TICKS;
+  // Nothing can be entered or left while the vehicles are still settling onto the road, but a
+  // press made then is kept, not lost: a player who taps the key as the Night opens still gets out.
+  const settled = state.tick >= SETTLE_TICKS;
+  const freshPress = input.interact && !state.interactHeld;
+  const pressed = settled && (freshPress || state.interactQueued);
   // At a respray bay or wardrobe stash that will serve her, interact uses the service. A refused
   // service falls through, so she can still get out of the car.
   const offered = state.interaction;
@@ -776,6 +804,7 @@ export function stepWorld(state: WorldState, scene: PhysicsScene, input: PlayerI
     nextPedestrianId,
     district: districtAt(scene.layout, nextProtagonist.position.x, nextProtagonist.position.z),
     interactHeld: input.interact,
+    interactQueued: !settled && (state.interactQueued || freshPress),
     pendingIncidents: [...state.pendingIncidents, ...took.incidents, ...witnessedCrimes, ...lawUpdate.incidents, ...jobTick.incidents],
     law,
     jobs: jobTick.jobs,

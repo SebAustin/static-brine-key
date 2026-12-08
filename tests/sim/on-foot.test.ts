@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { initSimulation, NEUTRAL_INPUT, openGroundLayout, TICK_RATE, type WorldLayout } from '../../src/sim';
-import { disposeSims, driven, goTo, hold, INTERACT, last, newSim, pressInteract, THROTTLE } from './helpers';
+import { initSimulation, NEUTRAL_INPUT, openGroundLayout, TICK_RATE, type PlayerInput, type WorldLayout } from '../../src/sim';
+import { disposeSims, driven, FULL_ISLAND, goTo, hold, INTERACT, last, newSim, pressInteract, THROTTLE } from './helpers';
 
 const SECOND = TICK_RATE;
 
@@ -192,5 +192,64 @@ describe('on foot and taking vehicles', () => {
     hold(sim, NEUTRAL_INPUT, 5 * SECOND);
     const after = sim.snapshot().vehicles.find((v) => v.owner === 'civilian')!.position;
     expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeLessThan(0.05);
+  });
+});
+
+describe('interact as the Night opens', () => {
+  /** Ticks until she is on foot after `inputs`, then neutral input; null if she never gets out. */
+  const getsOutAt = (inputs: readonly PlayerInput[]): number | null => {
+    const sim = newSim();
+    for (let tick = 0; tick < 120; tick++) {
+      sim.tick(inputs[tick] ?? NEUTRAL_INPUT);
+      if (sim.snapshot().protagonist.mode === 'on-foot') return sim.snapshot().tick;
+    }
+    return null;
+  };
+  it('keeps a tap made while the car is still settling, and acts on it as soon as it has', () => {
+    // One tick of the key, five ticks into the Night: long before anything can be left.
+    const tapped = getsOutAt([...Array.from({ length: 5 }, () => NEUTRAL_INPUT), INTERACT]);
+    // The first moment anyone can get out: a press made exactly as settling ends.
+    const earliest = Math.min(...[40, 44, 45, 46, 50].map((wait) => getsOutAt([...Array.from({ length: wait }, () => NEUTRAL_INPUT), INTERACT]) ?? Infinity));
+    expect(tapped).not.toBeNull();
+    expect(tapped).toBe(earliest);
+  });
+
+  it('acts once on a key held from the first tick, not again when it is still down', () => {
+    const sim = newSim();
+    for (let tick = 0; tick < 200; tick++) sim.tick(INTERACT);
+    // Out of the car, and not straight back in.
+    expect(sim.snapshot().protagonist.mode).toBe('on-foot');
+  });
+});
+
+describe('walking on Brine Key itself', () => {
+  // The island's ground is far larger than any test ground. As one box it jammed her after a step
+  // or two; this walks the real island, in every District and across the joins in its ground.
+  const PLACES: readonly { name: string; x: number; z: number; heading: number }[] = [
+    { name: 'the Motel Strip, main road', x: -200, z: 4.5, heading: Math.PI / 2 },
+    { name: 'the Motel Strip, the other lane', x: -200, z: -4.5, heading: Math.PI / 2 },
+    { name: 'the Motel Strip, an avenue', x: -100, z: 60, heading: 0 },
+    { name: 'the Marina', x: -471.75, z: -50, heading: 0 },
+    { name: 'the Causeway', x: 400, z: -92, heading: Math.PI / 2 },
+    { name: 'the Backroads', x: 418, z: 100, heading: 0 },
+    { name: 'the far east shore', x: 745, z: -300, heading: 0 },
+    { name: 'across a join in the ground, east to west', x: -122, z: 4.5, heading: Math.PI / 2 },
+    { name: 'across a join in the ground, north to south', x: -100, z: -4, heading: 0 },
+  ];
+
+  it.each(PLACES)('she walks at walking pace in $name', ({ x, z, heading }) => {
+    const sim = newSim({ layout: undefined, save: FULL_ISLAND, seed: 7, spawn: { position: { x, z }, heading }, population: { ambient: false } });
+    for (let tick = 0; tick < SECOND; tick++) sim.tick(NEUTRAL_INPUT);
+    sim.tick(INTERACT);
+    for (let tick = 0; tick < SECOND / 2; tick++) sim.tick(NEUTRAL_INPUT);
+    const from = sim.snapshot().protagonist;
+    expect(from.mode).toBe('on-foot');
+    for (let tick = 0; tick < 2 * SECOND; tick++) sim.tick({ ...NEUTRAL_INPUT, throttle: 1 });
+    const to = sim.snapshot().protagonist;
+    const walked = Math.hypot(to.position.x - from.position.x, to.position.z - from.position.z);
+    // Two seconds at 4.5 m/s is 9 m; anything much less means something stopped her.
+    expect(walked).toBeGreaterThan(7);
+    // And she stands on the ground, not in it.
+    expect(Math.abs(to.position.y - from.position.y)).toBeLessThan(0.02);
   });
 });
