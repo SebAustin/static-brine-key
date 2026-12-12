@@ -38,7 +38,20 @@ export interface GeneratedBody {
    * within `reach` of the centre line (so not the mirrors) are glass. A face that crosses the sill
    * is cut along it. Pillars are glass too: the glasshouse reads as one band.
    */
-  readonly windows: { readonly sill: number; readonly top: number; readonly lean: number; readonly reach: number };
+  readonly windows: {
+    readonly sill: number;
+    readonly top: number;
+    readonly lean: number;
+    readonly reach: number;
+    /** Where the glass starts and ends along the car, for a body with panels behind or ahead of its windows. */
+    readonly rear?: number;
+    readonly front?: number;
+  };
+  /**
+   * A police car's white panels: the doors (the flanks between `rear` and `front`, below the sill)
+   * and the roof above them. Only a police car is drawn with them.
+   */
+  readonly livery?: { readonly rear: number; readonly front: number };
   /** Where the cabin starts and ends along the car, at sill height: the interior fills it. */
   readonly cabin: { readonly front: number; readonly rear: number };
   /** Centres of the lamps on one side: [out from the centre line, up, along]. */
@@ -52,7 +65,7 @@ type Bodies = Readonly<Partial<Record<VehicleType, GeneratedBody>>>;
 
 /** The types that have a generated body. Each file was measured once (scripts/compare-models.ts shows it beside the code-built one). */
 export const GENERATED_BODIES: Bodies = {
-  // From four drawn views of a low-poly car: a faceted shell with solid window panels.
+  // Each from drawn views of a low-poly car (docs/trials): a faceted shell with solid window panels.
   hatchback: {
     url: '/models/hatchback.glb',
     forward: 'x',
@@ -62,6 +75,40 @@ export const GENERATED_BODIES: Bodies = {
     headlamp: [0.155, -0.02, 0.47],
     taillamp: [0.172, 0.02, -0.48],
     seat: { z: -0.03, y: 0.15 },
+  },
+  // A fastback: its rear window lies nearly flat, so glass is told from the deck and bonnet by where it is.
+  muscle: {
+    url: '/models/muscle.glb',
+    forward: 'x',
+    wheels: { radius: 0.076, y: -0.086, front: 0.285, rear: -0.32, inside: 0.135 },
+    windows: { sill: 0.078, top: 0.152, lean: 0.985, reach: 0.2, rear: -0.36, front: 0.14 },
+    cabin: { front: 0.1, rear: -0.3 },
+    headlamp: [0.16, -0.005, 0.488],
+    taillamp: [0.15, 0.02, -0.492],
+    seat: { z: -0.08, y: 0.125 },
+  },
+  // Only the cab has windows: the load space behind it is solid.
+  van: {
+    url: '/models/van.glb',
+    forward: 'x',
+    wheels: { radius: 0.063, y: -0.174, front: 0.315, rear: -0.313, inside: 0.1 },
+    windows: { sill: 0.06, top: 0.225, lean: 0.85, reach: 0.2, rear: 0.1 },
+    cabin: { front: 0.26, rear: 0.02 },
+    headlamp: [0.14, -0.06, 0.488],
+    taillamp: [0.17, -0.05, -0.495],
+    seat: { z: 0.2, y: 0.19 },
+  },
+  // The police cruiser: a plain saloon, which the game paints black and white and tops with its light bar.
+  cruiser: {
+    url: '/models/cruiser.glb',
+    forward: 'x',
+    wheels: { radius: 0.072, y: -0.093, front: 0.301, rear: -0.27, inside: 0.11 },
+    windows: { sill: 0.066, top: 0.155, lean: 0.8, reach: 0.2 },
+    livery: { rear: -0.17, front: 0.13 },
+    cabin: { front: 0.14, rear: -0.25 },
+    headlamp: [0.15, 0.005, 0.492],
+    taillamp: [0.17, 0.01, -0.495],
+    seat: { z: -0.02, y: 0.13 },
   },
 };
 
@@ -78,6 +125,7 @@ const UNDERSIDE = -0.3;
 const LAMP = [0.34, 0.11, 0.05] as const;
 const UPHOLSTERY = '#14161a';
 const SEAT = '#23262d';
+const LIVERY = '#f1f1ee';
 
 type Point = readonly [number, number, number];
 type Triangle = readonly [Point, Point, Point];
@@ -180,42 +228,72 @@ function outside(triangle: Triangle, sides: readonly Cut[]): Triangle[] {
 }
 
 /** The shell sorted into body and glass, without its modelled wheels and opened round the game's. */
-function sortShell(triangles: readonly Triangle[], body: GeneratedBody, arches: readonly (readonly Cut[])[]): { paint: Triangle[]; glass: Triangle[] } {
+function sortShell(
+  triangles: readonly Triangle[],
+  body: GeneratedBody,
+  arches: readonly (readonly Cut[])[],
+  police: boolean,
+): { paint: Triangle[]; glass: Triangle[]; livery: Triangle[] } {
   const reach = body.wheels.radius * ARCH_CLEARANCE;
   const { windows, wheels } = body;
-  const sill: Cut = { along: 0, up: 1, offset: windows.sill };
+  const edges: Cut[] = [{ along: 0, up: 1, offset: windows.sill }];
+  if (windows.rear !== undefined) edges.push({ along: 1, up: 0, offset: windows.rear });
+  if (windows.front !== undefined) edges.push({ along: -1, up: 0, offset: -windows.front });
   const paint: Triangle[] = [];
   const glass: Triangle[] = [];
+  const livery: Triangle[] = [];
+  const doors = police ? body.livery : undefined;
   /** Bodywork with the arches opened in it. Only what reaches the flanks can be in a wheel's way. */
   const opened = (triangle: Triangle): Triangle[] =>
     triangle.some((point) => Math.abs(point[0]) >= wheels.inside)
       ? arches.reduce<Triangle[]>((pieces, sides) => pieces.flatMap((piece) => outside(piece, sides)), [triangle])
       : [triangle];
+  /** One piece of bodywork, sorted into glass and `panel` (the car's paint, or a police car's white). */
+  const sort = (piece: Triangle, lean: number, panel: Triangle[]): void => {
+    if (Math.abs(mean(piece, 0)) < windows.reach && mean(piece, 1) < windows.top && lean < windows.lean && lean > UNDERSIDE) {
+      // Glass is what lies above the sill and between the lines; the rest of the face stays bodywork.
+      let panes: Triangle[] = [piece];
+      for (const edge of edges) {
+        panel.push(...panes.flatMap((pane) => clip(pane, flipped(edge))).flatMap(opened));
+        panes = panes.flatMap((pane) => clip(pane, edge));
+      }
+      glass.push(...panes);
+      return;
+    }
+    panel.push(...opened(piece));
+  };
   for (const triangle of triangles) {
     const x = Math.abs(mean(triangle, 0));
     const y = mean(triangle, 1);
     const z = mean(triangle, 2);
     if (x >= wheels.inside && Math.min(Math.hypot(y - wheels.y, z - wheels.front), Math.hypot(y - wheels.y, z - wheels.rear)) < reach) continue;
     const lean = leanOf(triangle);
-    if (x < windows.reach && y < windows.top && lean < windows.lean && lean > UNDERSIDE) {
-      glass.push(...clip(triangle, sill));
-      paint.push(...clip(triangle, flipped(sill)).flatMap(opened));
+    // A police car's doors and roof are white: the flanks between the door lines, and what faces the sky above them.
+    if (!doors || !(lean >= windows.lean ? y > windows.sill : x >= wheels.inside)) {
+      sort(triangle, lean, paint);
       continue;
     }
-    paint.push(...opened(triangle));
+    const behind: Cut = { along: -1, up: 0, offset: -doors.rear };
+    const ahead: Cut = { along: 1, up: 0, offset: doors.front };
+    clip(triangle, behind).forEach((piece) => sort(piece, lean, paint));
+    clip(triangle, ahead).forEach((piece) => sort(piece, lean, paint));
+    clip(triangle, flipped(behind))
+      .flatMap((piece) => clip(piece, flipped(ahead)))
+      .forEach((piece) => sort(piece, lean, livery));
   }
-  return { paint, glass };
+  return { paint, glass, livery };
 }
 
 /** Triangles as a flat-shaded geometry in the car's frame. */
-function faceted(triangles: readonly Triangle[], fit: Fit): BufferGeometry {
+function faceted(triangles: readonly Triangle[], fit: Fit, colour?: string): BufferGeometry {
   const at = new Float32Array(triangles.length * 9);
   triangles.forEach((triangle, i) => triangle.forEach(([x, y, z], corner) => at.set([x * fit.scale, y * fit.scale + fit.up, z * fit.scale + fit.along], i * 9 + corner * 3)));
   const shaped = new BufferGeometry();
   shaped.setAttribute('position', new BufferAttribute(at, 3));
   // No corner is shared between triangles, so each face gets its own normal: flat facets.
   shaped.computeVertexNormals();
-  return shaped;
+  // Trim is coloured per vertex.
+  return colour ? part(shaped, colour) : shaped;
 }
 
 const box = new BoxGeometry(1, 1, 1);
@@ -255,7 +333,7 @@ function lamps(body: GeneratedBody, fit: Fit): BufferGeometry {
 }
 
 /** A generated shell as a vehicle body in `spec`'s physics frame. */
-export function fitBody(shell: BufferGeometry, body: GeneratedBody, spec: VehicleSpec): VehicleShape {
+export function fitBody(shell: BufferGeometry, body: GeneratedBody, spec: VehicleSpec, police = false): VehicleShape {
   const triangles = trianglesOf(shell, body);
   let tail = Infinity;
   let nose = -Infinity;
@@ -272,11 +350,12 @@ export function fitBody(shell: BufferGeometry, body: GeneratedBody, spec: Vehicl
   const [front, , rear] = wheelMountPoints(spec);
   const tyre = (spec.wheelRadius * TYRE_CLEARANCE) / fit.scale;
   const arches = [front, rear].map((mount) => archSides(((mount?.z ?? 0) - fit.along) / fit.scale, body.wheels.y, tyre));
-  const { paint, glass } = sortShell(triangles, body, arches);
+  const { paint, glass, livery } = sortShell(triangles, body, arches, police);
+  const trim = interior(body, fit);
   return {
     parts: [
       { geometry: faceted(paint, fit), finish: 'paint' },
-      { geometry: interior(body, fit), finish: 'trim' },
+      { geometry: livery.length > 0 ? merge([trim, faceted(livery, fit, LIVERY)]) : trim, finish: 'trim' },
       { geometry: faceted(glass, fit), finish: 'glass' },
       { geometry: lamps(body, fit), finish: 'lights' },
     ],
@@ -285,12 +364,21 @@ export function fitBody(shell: BufferGeometry, body: GeneratedBody, spec: Vehicl
   };
 }
 
-/** A ModelSource that draws `shapes` in place of the code-built bodies of their types. */
-export function generatedModels(shapes: Readonly<Partial<Record<VehicleType, VehicleShape>>>): ModelSource {
+/** The fitted bodies of one type: as a civilian's, and as a police car (the same unless it has a livery). */
+export interface FittedBody {
+  readonly civilian: VehicleShape;
+  readonly police: VehicleShape;
+}
+
+/** A ModelSource that draws `fitted` bodies in place of the code-built ones of their types. */
+export function generatedModels(fitted: Readonly<Partial<Record<VehicleType, FittedBody>>>): ModelSource {
   return {
     ...codeBuiltModels,
-    // Police liveries are painted on the code-built bodies.
-    vehicle: (type, police) => (police ? undefined : shapes[type]) ?? codeBuiltModels.vehicle(type, police),
+    vehicle(type, police) {
+      const body = fitted[type];
+      if (!body) return codeBuiltModels.vehicle(type, police);
+      return police ? body.police : body.civilian;
+    },
   };
 }
 
@@ -315,17 +403,19 @@ export async function loadGeneratedModels(
   bodies: Bodies = GENERATED_BODIES,
   fetchShell: (url: string) => Promise<BufferGeometry> = fetchGltfShell,
 ): Promise<ModelSource> {
-  const shapes: Partial<Record<VehicleType, VehicleShape>> = {};
+  const fitted: Partial<Record<VehicleType, FittedBody>> = {};
   await Promise.all(
     (Object.entries(bodies) as [VehicleType, GeneratedBody][]).map(async ([type, body]) => {
       try {
-        shapes[type] = fitBody(await fetchShell(body.url), body, VEHICLE_SPECS[type]);
+        const shell = await fetchShell(body.url);
+        const civilian = fitBody(shell, body, VEHICLE_SPECS[type]);
+        fitted[type] = { civilian, police: body.livery ? fitBody(shell, body, VEHICLE_SPECS[type], true) : civilian };
       } catch (error) {
         report(`Generated ${type} body not used (${body.url}): ${error instanceof Error ? error.message : String(error)}`);
       }
     }),
   );
-  return generatedModels(shapes);
+  return generatedModels(fitted);
 }
 
 async function fetchGltfShell(url: string): Promise<BufferGeometry> {

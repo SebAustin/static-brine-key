@@ -143,6 +143,37 @@ describe('a generated body fitted to a car', () => {
     expect(Math.abs(shape.seat.z)).toBeLessThan(SPEC.halfExtents.z);
   });
 
+  it('paints a police car\'s doors and roof white, and only a police car\'s', () => {
+    const body: GeneratedBody = { ...BODY, livery: { rear: -0.2, front: 0.1 } };
+    const civilian = fitBody(shell(), body, SPEC);
+    const police = fitBody(shell(), body, SPEC, true);
+    const corners = (shape: VehicleShape, finish: Finish): number => partOf(shape, finish).getAttribute('position').count;
+
+    // The white panels move from the paint to the trim, and the glass stays where it was.
+    expect(corners(police, 'trim')).toBeGreaterThan(corners(civilian, 'trim'));
+    // They end exactly on the door lines.
+    const civilianTrim = boxOf(partOf(civilian, 'trim'));
+    const policeTrim = boxOf(partOf(police, 'trim'));
+    expect(policeTrim.max.x).toBeGreaterThan(civilianTrim.max.x);
+    // (A cut along a door line can split a pane in two, so compare where the glass is, not how many pieces.)
+    expect(boxOf(partOf(police, 'glass')).min.distanceTo(boxOf(partOf(civilian, 'glass')).min)).toBeCloseTo(0, 4);
+    expect(boxOf(partOf(police, 'glass')).max.distanceTo(boxOf(partOf(civilian, 'glass')).max)).toBeCloseTo(0, 4);
+    // The panels lie between the door lines: the nose and tail stay in the car's paint.
+    const paint = boxOf(partOf(police, 'paint'));
+    const whole = boxOf(partOf(civilian, 'paint'));
+    expect(paint.max.z).toBeCloseTo(whole.max.z, 4);
+    expect(paint.min.z).toBeCloseTo(whole.min.z, 4);
+    expect(partOf(police, 'trim').getAttribute('color')).toBeDefined();
+  });
+
+  it('glazes only between the lines a body gives, when it gives them', () => {
+    const everywhere = boxOf(partOf(fitBody(shell(), BODY, SPEC), 'glass'));
+    const cab = boxOf(partOf(fitBody(shell(), { ...BODY, windows: { ...BODY.windows, rear: 0.1 } }, SPEC), 'glass'));
+
+    expect(cab.max.z).toBeCloseTo(everywhere.max.z, 4);
+    expect(cab.min.z).toBeGreaterThan(everywhere.min.z + 1);
+  });
+
   it('turns a shell modelled nose along x to face +z', () => {
     const straight = boxOf(partOf(fitBody(shell(), BODY, SPEC), 'paint'));
     const turned = boxOf(partOf(fitBody(shell().rotateY(Math.PI / 2), { ...BODY, forward: 'x' }, SPEC), 'paint'));
@@ -160,13 +191,13 @@ describe('a generated body fitted to a car', () => {
 
 describe('the generated model source', () => {
   it('draws a generated body for its type and the code-built one for everything else', () => {
-    const fitted = fitBody(shell(), BODY, SPEC);
-    const source = generatedModels({ hatchback: fitted });
+    const civilian = fitBody(shell(), BODY, SPEC);
+    const police = fitBody(shell(), { ...BODY, livery: { rear: -0.2, front: 0.1 } }, SPEC, true);
+    const source = generatedModels({ hatchback: { civilian, police } });
 
-    expect(source.vehicle('hatchback', false)).toBe(fitted);
-    expect(source.vehicle('van', false).parts[0]?.geometry).toBe(codeBuiltModels.vehicle('van', false).parts[0]?.geometry);
-    // Police liveries are painted on the code-built bodies.
-    expect(source.vehicle('hatchback', true).parts[0]?.geometry).toBe(codeBuiltModels.vehicle('hatchback', true).parts[0]?.geometry);
+    expect(source.vehicle('hatchback', false)).toBe(civilian);
+    expect(source.vehicle('hatchback', true)).toBe(police);
+    expect(source.vehicle('scooter', false).parts[0]?.geometry).toBe(codeBuiltModels.vehicle('scooter', false).parts[0]?.geometry);
     expect(source.person).toBe(codeBuiltModels.person);
   });
 });
@@ -184,7 +215,7 @@ describe('loading the generated models', () => {
     expect(reports).toEqual([]);
     expect(fetched).toBe(1);
     expect(source.vehicle('hatchback', false).parts.map((part) => part.finish)).toEqual(['paint', 'trim', 'glass', 'lights']);
-    expect(source.vehicle('hatchback', false)).toBe(source.vehicle('hatchback', false));
+    expect(source.vehicle('hatchback', false)).toBe(source.vehicle('hatchback', true));
   });
 
   it.each([
@@ -215,7 +246,8 @@ describe('the generated model files', () => {
     const shape = fitBody(geometry!, body, spec);
     const paint = boxOf(partOf(shape, 'paint'));
 
-    expect(paint.max.z - paint.min.z).toBeLessThan(spec.halfExtents.z * 2 * 1.1);
+    // A shell's wheelbase is shorter for its length than the game's, so the fit runs a little long.
+    expect(paint.max.z - paint.min.z).toBeLessThan(spec.halfExtents.z * 2 * 1.15);
     // Wing mirrors stand out past the body.
     expect(paint.max.x - paint.min.x).toBeLessThan(spec.halfExtents.x * 2 * 1.3);
     // With its wheels cut away, nothing of the shell hangs as low as a tyre's tread.

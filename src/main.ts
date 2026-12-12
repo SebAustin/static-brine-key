@@ -351,12 +351,18 @@ const MODELS_TIMEOUT_MS = 4000;
 let models: Promise<ModelSource> | null = null;
 
 /**
- * The vehicles that have a generated body (see ASSETS.md) are drawn with it; `?models=code` keeps
- * every vehicle code-built, to compare the two or to rule a model out. Loaded once, starting as
- * the page opens; a load that fails or stalls leaves the code-built models for this visit.
+ * The vehicles that have a generated body (see ASSETS.md) are drawn with it, except on Low quality:
+ * a generated body is some thirty times the triangles of a code-built one, which a machine drawing
+ * in software feels. `?models=code` keeps every vehicle code-built on any quality, to compare the
+ * two or to rule a model out. The files load once, starting as the page opens; a load that fails
+ * or stalls leaves the code-built models for this visit. The choice is made as a Night starts.
  */
-function readModels(): Promise<ModelSource> {
-  if (new URLSearchParams(window.location.search).get('models') === 'code') return Promise.resolve(codeBuiltModels);
+function readModels(quality: Settings['quality']): Promise<ModelSource> {
+  if (quality === 'low' || new URLSearchParams(window.location.search).get('models') === 'code') return Promise.resolve(codeBuiltModels);
+  return generatedModels();
+}
+
+function generatedModels(): Promise<ModelSource> {
   models ??= Promise.race([
     import('./render/generated-models').then(({ loadGeneratedModels }) => loadGeneratedModels()),
     new Promise<ModelSource>((resolve) => window.setTimeout(() => resolve(codeBuiltModels), MODELS_TIMEOUT_MS)),
@@ -366,8 +372,8 @@ function readModels(): Promise<ModelSource> {
   });
   return models;
 }
-// Start fetching while the title screen is up.
-void readModels();
+// Start fetching while the title screen is up, unless this visit will not draw them.
+void readModels(settings.quality);
 
 async function playNight({ save, seed, spawn, persist, startingHeat }: NightOptions): Promise<void> {
   const canvas = element<HTMLCanvasElement>('#game');
@@ -377,7 +383,7 @@ async function playNight({ save, seed, spawn, persist, startingHeat }: NightOpti
   // The island as it stands tonight (closed Districts barricaded): the same object the simulation uses.
   const layout = nightLayout(brineKey(), unlocksFor(save.night));
   const sim = createSimulation({ seed, save, layout, ...(spawn ? { spawn } : {}), ...(startingHeat ? { startingHeat } : {}), ...readWeather() });
-  const view = createWorldView(canvas, layout, { ...readGrade(), quality: settings.quality, models: await readModels() });
+  const view = createWorldView(canvas, layout, { ...readGrade(), quality: settings.quality, models: await readModels(settings.quality) });
   nightHooks.applyQuality = (s) => view.setQuality(s.quality);
   // The Undertow: music, and Dex Marlow breaking in at milestones (subtitled).
   const station = tuneIn({
