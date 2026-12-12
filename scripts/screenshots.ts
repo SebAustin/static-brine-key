@@ -88,6 +88,9 @@ const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gp
 for (const shot of SHOTS) {
   // A page of its own per shot, so each starts from the quality it asks for.
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  // A shader that fails to compile draws nothing and says so only here.
+  page.on('console', (message) => message.type() === 'error' && console.log(`  [${shot.name}] ${message.text().slice(0, 300)}`));
+  page.on('pageerror', (error) => console.log(`  [${shot.name}] ${error.message}`));
   await page.addInitScript(`localStorage.setItem('static.settings', JSON.stringify({ quality: '${shot.quality ?? 'high'}' }))`);
   await page.goto(shot.query === null ? `${BASE}/` : `${BASE}/?${shot.query}&${QUIET}`);
   if (shot.query === null) {

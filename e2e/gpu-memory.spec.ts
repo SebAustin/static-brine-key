@@ -9,8 +9,10 @@ import { expect, test, type Page } from '@playwright/test';
  * so the counts level off below the ceilings here. A leak (a model rebuilt every frame, a material
  * never disposed) grows with every frame instead, and passes the ceiling within seconds.
  */
-// Programs: about 26 on Medium in a squall (rain and lamp halos each add one); a shader leak grows without limit.
-const CEILING = { geometries: 400, textures: 16, programs: 32 } as const;
+// Programs: about 39 with the frame's finishing passes on (post.ts: bloom, the grade and, on High,
+// ambient occlusion each bring a fixed few; rain and lamp halos one each). Textures: about 22, most
+// of them those passes' render targets. Both are fixed costs: a leak grows without limit.
+const CEILING = { geometries: 400, textures: 30, programs: 48 } as const;
 
 /**
  * 15 s of play at 60 ticks a second: a per-frame leak passes the ceiling several times over by

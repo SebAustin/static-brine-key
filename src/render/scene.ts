@@ -30,6 +30,7 @@ import { createJobBeacons } from './job-beacons';
 import { gradeAt } from './palette';
 import { pixelRatioFor, QUALITY_PRESETS, type QualityPreset } from './quality';
 import { createRain } from './rain';
+import { createPost, type Post } from './post';
 import { createSky } from './sky';
 import { weathered, weatherLook } from './weather-look';
 import type { Quality } from '../app/settings';
@@ -142,6 +143,8 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
   renderer.toneMappingExposure = EXPOSURE;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
+  // A frame may be several passes (see post.ts): count them all, from the start of each frame.
+  renderer.info.autoReset = false;
 
   const scene = new Scene();
   const horizon = new Color();
@@ -206,6 +209,18 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
 
   // A near plane of 0.5 m (not 0.1) gives the depth buffer far more precision at distance.
   const camera = new PerspectiveCamera(62, 1, 0.5, preset.far);
+  let post: Post | null = null;
+  let postLevel = 'none';
+  /** Match the frame's finishing passes to the quality in force. */
+  const applyPost = (): void => {
+    if (postLevel !== preset.post) {
+      post?.dispose();
+      post = preset.post === 'none' ? null : createPost(renderer, scene, camera, preset.post, preset.antialias);
+      postLevel = preset.post;
+    }
+    post?.resize(size.width, size.height, renderer.getPixelRatio());
+  };
+  applyPost();
   const eye = new Vector3();
   const lookAt = new Vector3();
   const goalEye = new Vector3();
@@ -323,12 +338,15 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
       headlights.intensity = drivenModel ? HEADLIGHT_POWER * Math.min(1, Math.max(0, (grade.glow - 0.15) / 0.5)) : 0;
       island.update(time, grade, look);
       setVehicleGlow(grade.glow);
-      renderer.render(scene, camera);
+      renderer.info.reset();
+      if (post) post.render(time);
+      else renderer.render(scene, camera);
     },
     setQuality(next) {
       preset = QUALITY_PRESETS[next];
       renderer.setPixelRatio(pixelRatioFor(next, window.devicePixelRatio));
       renderer.setSize(size.width, size.height, false);
+      applyPost();
       island.showProps(preset.props);
       applyLighting(preset);
       camera.far = preset.far;
@@ -348,10 +366,12 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
     resize(width, height) {
       size = { width, height };
       renderer.setSize(width, height, false);
+      post?.resize(width, height, renderer.getPixelRatio());
       camera.aspect = width / Math.max(1, height);
       camera.updateProjectionMatrix();
     },
     dispose() {
+      post?.dispose();
       beacons.dispose();
       sky.dispose();
       rain.dispose();

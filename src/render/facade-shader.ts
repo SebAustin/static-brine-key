@@ -1,4 +1,5 @@
 import { Color, MeshStandardMaterial } from 'three';
+import { NOISE_GLSL } from './grain';
 import { MATT } from './surface';
 
 /**
@@ -40,7 +41,9 @@ export interface FacadeMaterial {
 }
 
 /** Share of windows that are lit at night. */
-const LIT_SHARE = 0.5;
+const LIT_SHARE = 0.36;
+/** How brightly a lit window glows at full Night: a room light behind glass, not a floodlight. */
+const WINDOW_GLOW = 0.8;
 
 export function createFacadeMaterial(grid: WindowGrid, glowColour: string, street?: StreetLevel): FacadeMaterial {
   const material = new MeshStandardMaterial({ color: '#ffffff', roughness: MATT, metalness: 0 });
@@ -86,7 +89,8 @@ uniform vec3 uStreet;
 varying vec3 vFacadeWorld;
 varying vec3 vFacadeNormal;
 varying float vFacadeTop;
-float facadeHash( vec2 p ) { return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); }`,
+float facadeHash( vec2 p ) { return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); }
+${NOISE_GLSL}`,
       )
       .replace(
         '#include <color_fragment>',
@@ -102,6 +106,13 @@ if ( abs( vFacadeNormal.y ) < 0.5 ) {
   // A low building's street level stops short of its roof.
   float ground = uStreet.z > 0.5 ? min( uStreet.x, max( vFacadeTop - 1.1, 1.9 ) ) : 1.4;
   vec2 block = floor( vFacadeWorld.xz / 37.0 );
+  // Weathering: uneven paint, rain streaks down from the roof, splash and dirt along the foot, and a fine grain.
+  vec2 onWall = vec2( run, height );
+  float streak = grainNoise( vec2( run * 1.7, height * 0.09 ) ) * smoothstep( vFacadeTop - 7.0, vFacadeTop, height );
+  diffuseColor.rgb *= 0.9 + 0.2 * grainFbm( onWall * 0.13 );
+  diffuseColor.rgb *= 1.0 - 0.2 * streak;
+  diffuseColor.rgb *= 1.0 - 0.22 * ( 1.0 - smoothstep( 0.0, 1.6, height ) ) * ( 0.5 + 0.5 * grainNoise( vec2( run * 0.9, 3.0 ) ) );
+  diffuseColor.rgb *= 0.96 + 0.08 * grainNoise( onWall * 8.0 );
   // Upper floors: a grid of windows, each in a paler frame, with a line at every floor.
   vec2 cellPos = vec2( run / uWindowGrid.x, ( height - ground ) / uWindowGrid.y );
   vec2 cell = floor( cellPos );
@@ -116,7 +127,8 @@ if ( abs( vFacadeNormal.y ) < 0.5 ) {
   diffuseColor.rgb *= 1.0 - 0.2 * course;
   // The top of the wall, under the roof line, is a shade darker.
   diffuseColor.rgb *= 1.0 - 0.12 * step( vFacadeTop - 0.5, height );
-  float lit = step( 1.0 - uLitShare, facadeHash( cell + block ) );
+  // Some rooms are bright, some dim behind a curtain.
+  float lit = step( 1.0 - uLitShare, facadeHash( cell + block ) ) * ( 0.45 + 0.55 * facadeHash( cell * 1.7 + block + 5.0 ) );
   // Street level: bays along the wall, by the District's kind.
   if ( uStreet.z > 0.5 && height < ground ) {
     float bayPos = run / uStreet.y;
@@ -135,12 +147,12 @@ if ( abs( vFacadeNormal.y ) < 0.5 ) {
       float mullion = step( abs( across - glassWide * 0.5 ), 0.012 ) * ( 1.0 - isDoor );
       float board = step( across, 0.46 ) * step( ground - 0.82, height ) * step( height, ground - 0.2 );
       vec3 paint = 0.5 + 0.5 * cos( 6.2831 * ( facadeHash( vec2( bay, 3.0 ) + block ) + vec3( 0.0, 0.33, 0.67 ) ) );
-      paint = mix( vec3( dot( paint, vec3( 0.333 ) ) ), paint, 0.6 ) * 0.8;
+      paint = mix( vec3( dot( paint, vec3( 0.333 ) ) ), paint, 0.42 ) * 0.7;
       diffuseColor.rgb = mix( diffuseColor.rgb, paint, board );
       window = pane * ( 1.0 - mullion );
       // Most shops keep a light on; their signs glow a little too.
-      lit = step( 0.3, facadeHash( vec2( bay, 11.0 ) + block ) );
-      facadeSign = paint * board * lit * 0.35;
+      lit = step( 0.5, facadeHash( vec2( bay, 11.0 ) + block ) ) * ( 0.6 + 0.4 * facadeHash( vec2( bay, 13.0 ) + block ) );
+      facadeSign = paint * board * lit * 0.22;
     } else if ( uStreet.z < 2.5 ) {
       // Warehouses: a slatted roller door in about half the bays.
       float door = step( roll, 0.55 ) * step( across, 0.38 ) * step( height, ground - 0.7 );
@@ -180,7 +192,7 @@ totalEmissiveRadiance += ( uWindowGlow * facadeLit + facadeSign ) * uGlow;`,
   return {
     material,
     setGlow(glow) {
-      uniforms.uGlow.value = Math.min(1, Math.max(0, glow)) * 1.3;
+      uniforms.uGlow.value = Math.min(1, Math.max(0, glow)) * WINDOW_GLOW;
     },
   };
 }

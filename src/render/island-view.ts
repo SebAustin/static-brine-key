@@ -28,8 +28,12 @@ import { DISTRICT_STYLES, districtProps, hash01, heroSites, roadMarkings, wallCo
 import type { Grade } from './palette';
 import { CLEAR_LOOK, type WeatherLook } from './weather-look';
 import { MATT, surface } from './surface';
+import { weather, type Ground } from './grain';
 
 const SURFACE: Record<Road['surface'], string> = { asphalt: '#3a3b3f', dirt: '#6f5c47', bridge: '#63666a' };
+/** Concrete paving beside every asphalt road, this far out from its edge, in metres. */
+const PAVING_COLOUR = '#8b8880';
+const PAVING_WIDTH = 2.4;
 const WATER_COLOUR = '#44534d';
 const SEA_COLOUR = '#37443f';
 const WALL_COLOUR = '#c9c1b2';
@@ -51,7 +55,9 @@ const UP = new Vector3(0, 1, 0);
  * is drawn a few millimetres apart AND pulled toward the camera in depth by a growing polygon
  * offset, so the higher layer always wins without visibly floating above the physics ground.
  */
-const LAYER = { land: 0, water: 1, dirt: 2, asphalt: 3, bridge: 4, marking: 5 } as const;
+const LAYER = { land: 0, water: 1, paving: 2, dirt: 3, asphalt: 4, bridge: 5, marking: 6 } as const;
+/** How each layer wears; water and markings stay clean. */
+const WEAR: Partial<Record<keyof typeof LAYER, Ground>> = { land: 'earth', paving: 'paving', dirt: 'earth', asphalt: 'asphalt', bridge: 'paving' };
 type Layer = keyof typeof LAYER;
 
 function layeredMaterial(colour: string, layer: Layer): MeshStandardMaterial {
@@ -61,7 +67,8 @@ function layeredMaterial(colour: string, layer: Layer): MeshStandardMaterial {
   material.polygonOffset = order > 0;
   material.polygonOffsetFactor = -order;
   material.polygonOffsetUnits = -order * 4;
-  return material;
+  const wear = WEAR[layer];
+  return wear ? weather(material, wear) : material;
 }
 
 const layerHeight = (layer: Layer): number => LAYER[layer] * 0.004;
@@ -84,22 +91,22 @@ function roadMaterial(surface: Road['surface']): MeshStandardMaterial {
   return material;
 }
 
-/** One road's surface as geometry in world space: a strip from end to end, flat on the ground. */
-function roadGeometry(road: Road): BufferGeometry {
+/** One road's surface as geometry in world space: a strip from end to end, flat on the ground, `margin` metres wider all round. */
+function roadGeometry(road: Road, margin = 0, layer: Layer = road.surface): BufferGeometry {
   const dx = road.to.x - road.from.x;
   const dz = road.to.z - road.from.z;
   const length = Math.hypot(dx, dz);
   // Extend by half the width so junctions overlap cleanly.
-  return new PlaneGeometry(road.width, length + road.width)
+  return new PlaneGeometry(road.width + margin * 2, length + road.width + margin * 2)
     .rotateX(-Math.PI / 2)
     .rotateY(Math.atan2(dx, dz))
-    .translate((road.from.x + road.to.x) / 2, layerHeight(road.surface), (road.from.z + road.to.z) / 2);
+    .translate((road.from.x + road.to.x) / 2, layerHeight(layer), (road.from.z + road.to.z) / 2);
 }
 
 /** Every road of one surface as a single mesh: one draw call for all the asphalt on the island. */
 function roadMeshes(roads: readonly Road[]): Mesh[] {
   return (['dirt', 'asphalt', 'bridge'] as const).flatMap((surface) => {
-    const parts = roads.filter((r) => r.surface === surface).map(roadGeometry);
+    const parts = roads.filter((r) => r.surface === surface).map((road) => roadGeometry(road));
     if (parts.length === 0) return [];
     const merged = mergeGeometries(parts, false);
     parts.forEach((p) => p.dispose());
@@ -108,6 +115,18 @@ function roadMeshes(roads: readonly Road[]): Mesh[] {
     mesh.renderOrder = LAYER[surface];
     return [mesh];
   });
+}
+
+/** The paving along every asphalt road, as a single mesh under the roads. */
+function pavingMeshes(roads: readonly Road[]): Mesh[] {
+  const parts = roads.filter((r) => r.surface === 'asphalt').map((road) => roadGeometry(road, PAVING_WIDTH, 'paving'));
+  if (parts.length === 0) return [];
+  const merged = mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  if (!merged) return [];
+  const mesh = new Mesh(merged, layeredMaterial(PAVING_COLOUR, 'paving'));
+  mesh.renderOrder = LAYER.paving;
+  return [mesh];
 }
 
 /** Several flat rectangles of one layer and colour as a single mesh. */
@@ -218,6 +237,7 @@ export function createIslandView(layout: WorldLayout): IslandView {
   }
   layout.districts.forEach(({ district, area }) => root.add(flat(area, 'land', DISTRICT_STYLES[district].land)));
   flats(layout.water, 'water', WATER_COLOUR).forEach((mesh) => root.add(mesh));
+  pavingMeshes(layout.roads).forEach((mesh) => root.add(mesh));
   roadMeshes(layout.roads).forEach((mesh) => root.add(mesh));
 
   const markings = roadMarkings(layout.roads);
