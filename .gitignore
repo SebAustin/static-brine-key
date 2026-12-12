@@ -8,3 +8,6 @@ playwright-report/
 .vercel/
 .env*
 !.env.example
+
+# Opt-out marker for the Higgsfield Studio plugin guard (local only)
+.hf-unguarded

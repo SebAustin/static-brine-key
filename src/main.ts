@@ -17,6 +17,7 @@ import type { Action } from './input/bindings';
 import { decide, keyIntent, PAD_INTENTS, padIntent, type Intent, type NightScreen } from './app/night-controls';
 import { createKeyboardInput } from './input/keyboard';
 import { createWorldView, type FrameStats } from './render/scene';
+import { codeBuiltModels, type ModelSource } from './render/models';
 import {
   brineKey,
   WEATHER_KINDS,
@@ -345,6 +346,29 @@ interface NightOptions {
   readonly startingHeat?: number;
 }
 
+/** How long the Night waits for the generated models before starting with the code-built ones. */
+const MODELS_TIMEOUT_MS = 4000;
+let models: Promise<ModelSource> | null = null;
+
+/**
+ * The vehicles that have a generated body (see ASSETS.md) are drawn with it; `?models=code` keeps
+ * every vehicle code-built, to compare the two or to rule a model out. Loaded once, starting as
+ * the page opens; a load that fails or stalls leaves the code-built models for this visit.
+ */
+function readModels(): Promise<ModelSource> {
+  if (new URLSearchParams(window.location.search).get('models') === 'code') return Promise.resolve(codeBuiltModels);
+  models ??= Promise.race([
+    import('./render/generated-models').then(({ loadGeneratedModels }) => loadGeneratedModels()),
+    new Promise<ModelSource>((resolve) => window.setTimeout(() => resolve(codeBuiltModels), MODELS_TIMEOUT_MS)),
+  ]).catch((error: unknown) => {
+    console.warn('Generated models not loaded:', error);
+    return codeBuiltModels;
+  });
+  return models;
+}
+// Start fetching while the title screen is up.
+void readModels();
+
 async function playNight({ save, seed, spawn, persist, startingHeat }: NightOptions): Promise<void> {
   const canvas = element<HTMLCanvasElement>('#game');
   const minimap = element<HTMLCanvasElement>('#minimap');
@@ -353,7 +377,7 @@ async function playNight({ save, seed, spawn, persist, startingHeat }: NightOpti
   // The island as it stands tonight (closed Districts barricaded): the same object the simulation uses.
   const layout = nightLayout(brineKey(), unlocksFor(save.night));
   const sim = createSimulation({ seed, save, layout, ...(spawn ? { spawn } : {}), ...(startingHeat ? { startingHeat } : {}), ...readWeather() });
-  const view = createWorldView(canvas, layout, { ...readGrade(), quality: settings.quality });
+  const view = createWorldView(canvas, layout, { ...readGrade(), quality: settings.quality, models: await readModels() });
   nightHooks.applyQuality = (s) => view.setQuality(s.quality);
   // The Undertow: music, and Dex Marlow breaking in at milestones (subtitled).
   const station = tuneIn({
