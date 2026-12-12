@@ -30,7 +30,7 @@ import { createJobBeacons } from './job-beacons';
 import { gradeAt } from './palette';
 import { pixelRatioFor, QUALITY_PRESETS, type QualityPreset } from './quality';
 import { createRain } from './rain';
-import { createPost, type Post } from './post';
+import { createFrameWatch, createPost, type Post } from './post';
 import { createSky } from './sky';
 import { weathered, weatherLook } from './weather-look';
 import type { Quality } from '../app/settings';
@@ -212,11 +212,14 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
   let post: Post | null = null;
   let postLevel = 'none';
   /** Match the frame's finishing passes to the quality in force. */
+  // A machine that cannot hold a playable frame rate with them on goes without, for the rest of the Night.
+  const watch = createFrameWatch();
   const applyPost = (): void => {
-    if (postLevel !== preset.post) {
+    const wanted = watch.slow ? 'none' : preset.post;
+    if (postLevel !== wanted) {
       post?.dispose();
-      post = preset.post === 'none' ? null : createPost(renderer, scene, camera, preset.post, preset.antialias);
-      postLevel = preset.post;
+      post = wanted === 'none' ? null : createPost(renderer, scene, camera, wanted, preset.antialias);
+      postLevel = wanted;
     }
     post?.resize(size.width, size.height, renderer.getPixelRatio());
   };
@@ -339,8 +342,11 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
       island.update(time, grade, look);
       setVehicleGlow(grade.glow);
       renderer.info.reset();
-      if (post) post.render(time);
-      else renderer.render(scene, camera);
+      if (post) {
+        post.render(time);
+        watch.frame(frameSeconds);
+        if (watch.slow) applyPost();
+      } else renderer.render(scene, camera);
     },
     setQuality(next) {
       preset = QUALITY_PRESETS[next];

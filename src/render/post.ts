@@ -22,6 +22,37 @@ export interface Post {
   dispose(): void;
 }
 
+/** Below this many frames a second, measured over WATCH_SECONDS of play, the finishing passes are not worth their cost. */
+export const TOO_SLOW_FPS = 24;
+const WATCH_SECONDS = 2.5;
+/** A gap this long is a pause or a hidden tab, not a slow frame. */
+const STALL_SECONDS = 1.5;
+
+/**
+ * Watches the frame rate while the finishing passes are on. A machine that cannot keep up (one
+ * drawing in software, whatever it calls its renderer) is found by what it does: `slow` turns true
+ * once a stretch of play averages under TOO_SLOW_FPS, and stays true.
+ */
+export function createFrameWatch(): { frame(seconds: number): void; readonly slow: boolean } {
+  let time = 0;
+  let frames = 0;
+  let slow = false;
+  return {
+    frame(seconds) {
+      if (slow || !(seconds > 0) || seconds > STALL_SECONDS) return;
+      time += seconds;
+      frames += 1;
+      if (time < WATCH_SECONDS) return;
+      slow = frames / time < TOO_SLOW_FPS;
+      time = 0;
+      frames = 0;
+    },
+    get slow() {
+      return slow;
+    },
+  };
+}
+
 /** Only what is brighter than this (a lamp, a sign, a lit window) blooms. */
 const BLOOM = { strength: 0.16, radius: 0.4, threshold: 0.92 } as const;
 /** How far, in metres, a surface looks for something shading it. */
