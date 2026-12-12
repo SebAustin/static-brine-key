@@ -30,6 +30,7 @@ import { createJobBeacons } from './job-beacons';
 import { gradeAt } from './palette';
 import { pixelRatioFor, QUALITY_PRESETS, type QualityPreset } from './quality';
 import { createRain } from './rain';
+import { setWear } from './grain';
 import { createFrameWatch, createPost, type Post } from './post';
 import { createSky } from './sky';
 import { weathered, weatherLook } from './weather-look';
@@ -215,6 +216,7 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
   // A machine that cannot hold a playable frame rate with them on goes without, for the rest of the Night.
   const watch = createFrameWatch();
   const applyPost = (): void => {
+    setWear(preset.wear && !watch.slow);
     const wanted = watch.slow ? 'none' : preset.post;
     if (postLevel !== wanted) {
       post?.dispose();

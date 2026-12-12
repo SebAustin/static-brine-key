@@ -26,10 +26,13 @@ export interface Post {
 export const TOO_SLOW_FPS = 24;
 const WATCH_SECONDS = 2.5;
 /** A gap this long is a pause or a hidden tab, not a slow frame. */
-const STALL_SECONDS = 1.5;
+const STALL_SECONDS = 5;
+/** The first frames compile shaders and upload geometry: they say nothing about the frames after. */
+const WARM_UP_FRAMES = 3;
 
 /**
- * Watches the frame rate while the finishing passes are on. A machine that cannot keep up (one
+ * Watches the frame rate while the finishing passes are on, to shed them (and surface wear) on a
+ * machine that cannot afford them. A machine that cannot keep up (one
  * drawing in software, whatever it calls its renderer) is found by what it does: `slow` turns true
  * once a stretch of play averages under TOO_SLOW_FPS, and stays true.
  */
@@ -37,9 +40,11 @@ export function createFrameWatch(): { frame(seconds: number): void; readonly slo
   let time = 0;
   let frames = 0;
   let slow = false;
+  let seen = 0;
   return {
     frame(seconds) {
-      if (slow || !(seconds > 0) || seconds > STALL_SECONDS) return;
+      seen += 1;
+      if (slow || seen <= WARM_UP_FRAMES || !(seconds > 0) || seconds > STALL_SECONDS) return;
       time += seconds;
       frames += 1;
       if (time < WATCH_SECONDS) return;

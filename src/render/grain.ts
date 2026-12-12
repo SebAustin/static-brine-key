@@ -20,6 +20,14 @@ float grainFbm( vec2 p ) {
   return grainNoise( p ) * 0.5 + grainNoise( p * 2.03 + 17.0 ) * 0.3 + grainNoise( p * 4.01 + 43.0 ) * 0.2;
 }`;
 
+/** One switch for every worn surface, façades included: the noise is worked out per pixel, which a machine without a GPU cannot afford. */
+export const WEAR_SWITCH = { value: 1 };
+
+/** Draw surfaces worn (true) or plain (false). */
+export function setWear(on: boolean): void {
+  WEAR_SWITCH.value = on ? 1 : 0;
+}
+
 const WEAR: Readonly<Record<Ground, string>> = {
   // Speckled aggregate, paler resurfaced patches, hairline cracks, and smoother where tyres polish it.
   asphalt: `
@@ -45,12 +53,13 @@ const WEAR: Readonly<Record<Ground, string>> = {
 /** Give `material` the wear of `ground`. Materials of one kind share a compiled program. */
 export function weather(material: MeshStandardMaterial, ground: Ground): MeshStandardMaterial {
   material.onBeforeCompile = (shader) => {
+    shader.uniforms['uWear'] = WEAR_SWITCH;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vGrainWorld;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvGrainWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vGrainWorld;\n${NOISE_GLSL}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\nfloat grainRough = 0.0;${WEAR[ground]}`)
+      .replace('#include <common>', `#include <common>\nuniform float uWear;\nvarying vec3 vGrainWorld;\n${NOISE_GLSL}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\nfloat grainRough = 0.0;\nif ( uWear > 0.5 ) {${WEAR[ground]}\n}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp( roughnessFactor + grainRough, 0.05, 1.0 );');
   };
   material.customProgramCacheKey = () => `grain-${ground}`;

@@ -1,5 +1,5 @@
 import { Color, MeshStandardMaterial } from 'three';
-import { NOISE_GLSL } from './grain';
+import { NOISE_GLSL, WEAR_SWITCH } from './grain';
 import { MATT } from './surface';
 
 /**
@@ -52,6 +52,7 @@ export function createFacadeMaterial(grid: WindowGrid, glowColour: string, stree
     uWindowGlow: { value: new Color(glowColour) },
     uGlow: { value: 0 },
     uLitShare: { value: LIT_SHARE },
+    uWear: WEAR_SWITCH,
     // Ground floor: height, bay width, kind (0: none).
     uStreet: { value: street ? [street.height, street.bay, GROUND_MODE[street.kind]] : [0, 1, 0] },
   };
@@ -86,6 +87,7 @@ uniform vec3 uWindowGlow;
 uniform float uGlow;
 uniform float uLitShare;
 uniform vec3 uStreet;
+uniform float uWear;
 varying vec3 vFacadeWorld;
 varying vec3 vFacadeNormal;
 varying float vFacadeTop;
@@ -107,12 +109,14 @@ if ( abs( vFacadeNormal.y ) < 0.5 ) {
   float ground = uStreet.z > 0.5 ? min( uStreet.x, max( vFacadeTop - 1.1, 1.9 ) ) : 1.4;
   vec2 block = floor( vFacadeWorld.xz / 37.0 );
   // Weathering: uneven paint, rain streaks down from the roof, splash and dirt along the foot, and a fine grain.
-  vec2 onWall = vec2( run, height );
-  float streak = grainNoise( vec2( run * 1.7, height * 0.09 ) ) * smoothstep( vFacadeTop - 7.0, vFacadeTop, height );
-  diffuseColor.rgb *= 0.9 + 0.2 * grainFbm( onWall * 0.13 );
-  diffuseColor.rgb *= 1.0 - 0.2 * streak;
-  diffuseColor.rgb *= 1.0 - 0.22 * ( 1.0 - smoothstep( 0.0, 1.6, height ) ) * ( 0.5 + 0.5 * grainNoise( vec2( run * 0.9, 3.0 ) ) );
-  diffuseColor.rgb *= 0.96 + 0.08 * grainNoise( onWall * 8.0 );
+  if ( uWear > 0.5 ) {
+    vec2 onWall = vec2( run, height );
+    float streak = grainNoise( vec2( run * 1.7, height * 0.09 ) ) * smoothstep( vFacadeTop - 7.0, vFacadeTop, height );
+    diffuseColor.rgb *= 0.9 + 0.2 * grainFbm( onWall * 0.13 );
+    diffuseColor.rgb *= 1.0 - 0.2 * streak;
+    diffuseColor.rgb *= 1.0 - 0.22 * ( 1.0 - smoothstep( 0.0, 1.6, height ) ) * ( 0.5 + 0.5 * grainNoise( vec2( run * 0.9, 3.0 ) ) );
+    diffuseColor.rgb *= 0.96 + 0.08 * grainNoise( onWall * 8.0 );
+  }
   // Upper floors: a grid of windows, each in a paler frame, with a line at every floor.
   vec2 cellPos = vec2( run / uWindowGrid.x, ( height - ground ) / uWindowGrid.y );
   vec2 cell = floor( cellPos );

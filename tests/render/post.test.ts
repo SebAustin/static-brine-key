@@ -37,4 +37,17 @@ describe('watching the frame rate with the finishing passes on', () => {
 
     expect(watch.slow).toBe(false);
   });
+
+  it('counts a machine that manages only a frame a second, and overlooks the first frames of a Night', () => {
+    const quick = createFrameWatch();
+    // Shaders compile in the first frames, even on a fast machine.
+    quick.frame(3);
+    quick.frame(2);
+    play(quick, 60, 5);
+    expect(quick.slow).toBe(false);
+
+    const crawling = createFrameWatch();
+    for (let i = 0; i < 8; i++) crawling.frame(1.2);
+    expect(crawling.slow).toBe(true);
+  });
 });
