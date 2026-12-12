@@ -202,6 +202,28 @@ describe('District kits', () => {
     expect(kinds[1]).toContain('neon');
     expect(kinds[2]).toContain('tank');
     expect(kinds[3]).toContain('silo');
+    // Railed walkways along the Motel Strip's motels; stair houses on flat roofs.
+    expect(kinds[1]).toContain('slab');
+    expect(kinds[1]).toContain('rail');
+    expect(kinds[1]).toContain('roof-house');
+    // Each District has its own street level, drawn by the façade shader.
+    expect(new Set(styles.map((s) => s.street.kind)).size).toBe(3);
+    styles.forEach((s) => expect(s.street.height).toBeGreaterThan(2.2));
+  });
+
+  it('hangs every balcony above head height, on its building, with a rail at its outer edge', () => {
+    const balconies = buildings.flatMap((b) => {
+      const district = districtAt(layout, b.centre.x, b.centre.z);
+      const props = district ? buildingProps(district, b) : [];
+      return props.filter((p) => p.kind === 'slab').map((slab) => ({ slab, rails: props.filter((p) => p.kind === 'rail'), b }));
+    });
+    expect(balconies.length).toBeGreaterThan(20);
+    balconies.forEach(({ slab, rails, b }) => {
+      expect(slab.y - slab.sy / 2).toBeGreaterThan(OVERHANG_CLEARANCE);
+      expect(slab.y).toBeLessThan(b.centre.y + b.halfExtents.y);
+      // Every floor has a rail standing on it.
+      expect(rails.some((rail) => Math.abs(rail.y - rail.sy / 2 - slab.y) < 0.2)).toBe(true);
+    });
   });
 
   it('dresses every building the same way each time', () => {

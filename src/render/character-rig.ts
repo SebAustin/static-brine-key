@@ -88,7 +88,11 @@ export interface Look {
 
 /** Body proportions in metres. */
 const HIP_HEIGHT = 0.92;
-const HEAD = { y: 0.78, halfHeight: 0.14 } as const;
+/** A little larger than life: a head this size still reads as a face from across the street. */
+const HEAD = { y: 0.81, halfHeight: 0.17, halfWidth: 0.145 } as const;
+/** Hair and hats were modelled for a head 0.125 across; they are scaled to this one. */
+const HAIR_SCALE = HEAD.halfWidth / 0.125;
+const EYE = '#1b1a1f';
 /** From the soles to the top of the head (hair and hats aside). */
 export const HEAD_TOP = HIP_HEIGHT + HEAD.y + HEAD.halfHeight;
 const SHOULDER = { x: 0.25, y: 0.53 } as const;
@@ -97,20 +101,34 @@ const ARM = { upper: 0.3, fore: 0.27 } as const;
 
 const box = new BoxGeometry(1, 1, 1);
 const limb = new CylinderGeometry(0.5, 0.42, 1, 7);
-const torsoShape = new CylinderGeometry(0.5, 0.4, 1, 8);
+/** Chest: broad at the shoulders, narrower at the ribs. */
+const chestShape = new CylinderGeometry(0.5, 0.39, 1, 8);
+/** Waist: narrowest at the belt. */
+const waistShape = new CylinderGeometry(0.45, 0.42, 1, 8);
 const head = new IcosahedronGeometry(1, 1);
 
+/** Hair or a hat, fitted to the head. */
 function hairParts(look: Look): BufferGeometry[] {
+  return styledHair(look).map((shape) => shape.translate(0, -HEAD.y, 0).scale(HAIR_SCALE, HAIR_SCALE, HAIR_SCALE).translate(0, HEAD.y + 0.015, 0));
+}
+
+function styledHair(look: Look): BufferGeometry[] {
   const at = HEAD.y;
   switch (look.hairStyle) {
     case 'bald':
       return [];
     case 'short':
-      return [part(head, look.hair, { at: [0, at + 0.035, -0.015], scale: [0.14, 0.1, 0.14] })];
+      // Cropped on top, down the back of the head.
+      return [
+        part(head, look.hair, { at: [0, at + 0.035, -0.015], scale: [0.14, 0.1, 0.14] }),
+        part(box, look.hair, { at: [0, at - 0.02, -0.085], scale: [0.19, 0.13, 0.08] }),
+      ];
     case 'bob':
       return [
         part(head, look.hair, { at: [0, at + 0.03, -0.02], scale: [0.15, 0.12, 0.15] }),
-        part(box, look.hair, { at: [0, at - 0.05, -0.05], scale: [0.28, 0.16, 0.18] }),
+        part(box, look.hair, { at: [0, at - 0.06, -0.05], scale: [0.29, 0.2, 0.19] }),
+        // A fringe.
+        part(box, look.hair, { at: [0, at + 0.085, 0.07], scale: [0.2, 0.04, 0.05] }),
       ];
     case 'bun':
       return [
@@ -118,7 +136,8 @@ function hairParts(look: Look): BufferGeometry[] {
         part(head, look.hair, { at: [0, at + 0.1, -0.11], scale: [0.065, 0.065, 0.065] }),
       ];
     case 'hood':
-      return [part(head, look.top, { at: [0, at + 0.01, -0.03], scale: [0.165, 0.16, 0.17] })];
+      // Up over the head, open at the face.
+      return [part(head, look.top, { at: [0, at + 0.02, -0.05], scale: [0.15, 0.155, 0.14] })];
     case 'cap':
       return [
         part(head, look.accent, { at: [0, at + 0.05, -0.01], scale: [0.145, 0.08, 0.145] }),
@@ -135,40 +154,57 @@ function hairParts(look: Look): BufferGeometry[] {
 
 /** Pelvis, torso, neck, head and hair: the parts that move with the hips. */
 function bodyGeometry(look: Look): BufferGeometry {
+  const eye = (side: number) => part(box, EYE, { at: [side * 0.055, HEAD.y + 0.02, HEAD.halfWidth * 0.93], scale: [0.032, 0.036, 0.03] });
   const parts = [
-    part(box, look.bottom, { at: [0, 0, 0], scale: [0.34, 0.2, 0.21] }),
-    part(torsoShape, look.top, { at: [0, 0.33, 0], scale: [0.44, 0.52, 0.26] }),
-    part(limb, look.skin, { at: [0, 0.64, 0], scale: [0.1, 0.08, 0.1] }),
-    part(head, look.skin, { at: [0, HEAD.y, 0.01], scale: [0.125, HEAD.halfHeight, 0.13] }),
+    part(box, look.bottom, { at: [0, 0, 0], scale: [0.37, 0.2, 0.23] }),
+    part(waistShape, look.top, { at: [0, 0.2, 0], scale: [0.4, 0.26, 0.25] }),
+    part(chestShape, look.top, { at: [0, 0.45, 0], scale: [0.5, 0.3, 0.29] }),
+    // Shoulders, rounding the chest into the arms.
+    part(head, look.top, { at: [-SHOULDER.x + 0.015, SHOULDER.y - 0.005, 0], scale: [0.07, 0.06, 0.08] }),
+    part(head, look.top, { at: [SHOULDER.x - 0.015, SHOULDER.y - 0.005, 0], scale: [0.07, 0.06, 0.08] }),
+    part(limb, look.skin, { at: [0, 0.63, 0], scale: [0.12, 0.1, 0.12] }),
+    part(head, look.skin, { at: [0, HEAD.y, 0.01], scale: [HEAD.halfWidth, HEAD.halfHeight, HEAD.halfWidth * 1.04] }),
+    eye(-1),
+    eye(1),
     ...hairParts(look),
   ];
   switch (look.garment) {
     case 'jacket':
       // An open jacket: a T-shirt panel down the front and a turned-up collar.
       parts.push(
-        part(box, look.accent, { at: [0, 0.33, 0.125], scale: [0.14, 0.44, 0.02] }),
-        part(box, look.top, { at: [0, 0.6, -0.02], scale: [0.3, 0.08, 0.2] }),
+        part(box, look.accent, { at: [0, 0.34, 0.135], scale: [0.15, 0.46, 0.03] }),
+        part(box, look.top, { at: [0, 0.6, -0.02], scale: [0.34, 0.09, 0.24] }),
+        // The jacket's hem, standing off the hips.
+        part(box, look.top, { at: [0, 0.07, 0], scale: [0.42, 0.06, 0.27] }),
       );
       break;
     case 'hoodie':
-      parts.push(part(box, look.accent, { at: [0, 0.2, 0.13], scale: [0.24, 0.12, 0.02] }));
+      // A front pocket, and the hood lying on the shoulders.
+      parts.push(
+        part(box, look.accent, { at: [0, 0.2, 0.13], scale: [0.26, 0.12, 0.03] }),
+        part(box, look.top, { at: [0, 0.58, -0.09], scale: [0.3, 0.1, 0.14] }),
+      );
       break;
     case 'raincoat':
       // A long coat that hangs over the thighs, with a belt.
       parts.push(
-        part(box, look.top, { at: [0, -0.2, 0], scale: [0.4, 0.42, 0.26] }),
-        part(box, look.accent, { at: [0, 0.1, 0], scale: [0.42, 0.05, 0.27] }),
+        part(box, look.top, { at: [0, -0.2, 0], scale: [0.44, 0.42, 0.29] }),
+        part(box, look.accent, { at: [0, 0.1, 0], scale: [0.45, 0.05, 0.3] }),
       );
       break;
     case 'uniform':
       // A badge and a duty belt.
       parts.push(
-        part(box, '#e9c46a', { at: [-0.1, 0.45, 0.13], scale: [0.05, 0.06, 0.02] }),
-        part(box, '#111216', { at: [0, 0.08, 0], scale: [0.4, 0.06, 0.25] }),
+        part(box, '#e9c46a', { at: [-0.1, 0.47, 0.145], scale: [0.05, 0.06, 0.02] }),
+        part(box, '#111216', { at: [0, 0.08, 0], scale: [0.43, 0.06, 0.27] }),
       );
       break;
     case 'shirt':
-      parts.push(part(box, look.accent, { at: [0, 0.58, 0.1], scale: [0.16, 0.06, 0.05] }));
+      // A collar, and a belt in the trousers' own shade.
+      parts.push(
+        part(box, look.accent, { at: [0, 0.59, 0.1], scale: [0.18, 0.06, 0.07] }),
+        part(box, look.shoes, { at: [0, 0.085, 0], scale: [0.4, 0.04, 0.26] }),
+      );
       break;
   }
   return merge(parts);
@@ -202,20 +238,23 @@ export function createCharacter(look: Look): Character {
   const key = lookKey(look);
   const material = painted();
   const body = new Mesh(cached(`body|${key}`, () => bodyGeometry(look)), material);
-  const upperArm = cached(`upper|${key}`, () => merge([part(limb, look.top, { at: [0, -ARM.upper / 2, 0], scale: [0.12, ARM.upper, 0.12] })]));
+  const upperArm = cached(`upper|${key}`, () => merge([part(limb, look.top, { at: [0, -ARM.upper / 2, 0], scale: [0.14, ARM.upper, 0.14] })]));
   const foreArm = cached(`fore|${key}`, () =>
     merge([
-      part(limb, sleeve(look), { at: [0, -ARM.fore / 2, 0], scale: [0.1, ARM.fore, 0.1] }),
-      part(head, look.skin, { at: [0, -ARM.fore - 0.03, 0.01], scale: [0.05, 0.06, 0.05] }),
+      part(limb, sleeve(look), { at: [0, -ARM.fore / 2, 0], scale: [0.118, ARM.fore, 0.118] }),
+      // A hand: a mitt, a little longer than it is wide.
+      part(box, look.skin, { at: [0, -ARM.fore - 0.045, 0.012], scale: [0.065, 0.11, 0.09] }),
     ]),
   );
   const thigh = cached(`thigh|${key}`, () =>
-    merge([part(limb, look.garment === 'raincoat' ? look.top : look.bottom, { at: [0, -LEG.thigh / 2, 0], scale: [0.17, LEG.thigh, 0.17] })]),
+    merge([part(limb, look.garment === 'raincoat' ? look.top : look.bottom, { at: [0, -LEG.thigh / 2, 0], scale: [0.2, LEG.thigh, 0.2] })]),
   );
   const shin = cached(`shin|${key}`, () =>
     merge([
-      part(limb, look.bottom, { at: [0, -LEG.shin / 2, 0], scale: [0.14, LEG.shin, 0.14] }),
-      part(box, look.shoes, { at: [0, -LEG.shin - 0.01, 0.04], scale: [0.12, 0.09, 0.26] }),
+      part(limb, look.bottom, { at: [0, -LEG.shin / 2, 0], scale: [0.165, LEG.shin, 0.165] }),
+      // A shoe with a darker sole.
+      part(box, look.shoes, { at: [0, -LEG.shin + 0.0, 0.045], scale: [0.13, 0.1, 0.29] }),
+      part(box, '#17181c', { at: [0, -LEG.shin - 0.045, 0.045], scale: [0.135, 0.03, 0.3] }),
     ]),
   );
 

@@ -1,3 +1,4 @@
+import type { StreetLevel } from './facade-shader';
 import { districtAt, type District, type Obstacle, type Rect, type Road, type WorldLayout } from '../sim';
 
 /**
@@ -27,7 +28,12 @@ export type PropKind =
   | 'silo-cap'
   | 'neon'
   | 'hull'
-  | 'boat-cabin';
+  | 'boat-cabin'
+  /** A balcony's floor and its rail. */
+  | 'slab'
+  | 'rail'
+  /** A stair or lift house on a flat roof. */
+  | 'roof-house';
 
 export interface Prop {
   readonly kind: PropKind;
@@ -51,6 +57,8 @@ export interface DistrictStyle {
   readonly windows: { readonly across: number; readonly up: number; readonly width: number; readonly height: number };
   /** Lit window colour at night. */
   readonly windowGlow: string;
+  /** What the buildings have at street level. */
+  readonly street: StreetLevel;
   readonly land: string;
 }
 
@@ -60,6 +68,7 @@ export const DISTRICT_STYLES: Readonly<Record<District, DistrictStyle>> = {
     roof: '#4a5560',
     windows: { across: 2.6, up: 3, width: 0.45, height: 0.5 },
     windowGlow: '#ffd59e',
+    street: { kind: 'shops', height: 2.7, bay: 3.2 },
     land: '#535a4a',
   },
   'motel-strip': {
@@ -67,6 +76,7 @@ export const DISTRICT_STYLES: Readonly<Record<District, DistrictStyle>> = {
     roof: '#3a3d45',
     windows: { across: 3.2, up: 3.4, width: 0.55, height: 0.45 },
     windowGlow: '#ffe8a3',
+    street: { kind: 'shops', height: 3.4, bay: 3.8 },
     land: '#5a554b',
   },
   causeway: {
@@ -74,6 +84,7 @@ export const DISTRICT_STYLES: Readonly<Record<District, DistrictStyle>> = {
     roof: '#4a4e57',
     windows: { across: 5, up: 4.5, width: 0.6, height: 0.25 },
     windowGlow: '#d9f2df',
+    street: { kind: 'loading', height: 4.5, bay: 6 },
     land: '#51564a',
   },
   backroads: {
@@ -81,6 +92,7 @@ export const DISTRICT_STYLES: Readonly<Record<District, DistrictStyle>> = {
     roof: '#5a3a2e',
     windows: { across: 4, up: 4, width: 0.35, height: 0.45 },
     windowGlow: '#ffc46b',
+    street: { kind: 'barn', height: 4, bay: 5 },
     land: '#555a3f',
   },
 };
@@ -128,6 +140,26 @@ export function buildingProps(district: District, b: Obstacle): Prop[] {
       ? add('ridge', x, top, z, hz * 2 + overhang, height, hx * 2 + overhang, style.roof, Math.PI / 2)
       : add('ridge', x, top, z, hx * 2 + overhang, height, hz * 2 + overhang, style.roof);
 
+  /**
+   * Balconies along a long face: a floor and a rail at each upper storey.
+   * `span` is the share of the face they run along; they hang above head height, clear of the street.
+   */
+  const balconies = (side: number, span: number, depth: number) => {
+    const { height: ground } = style.street;
+    const storey = style.windows.up;
+    for (let level = 1; ground + level * storey < top - 1.2; level++) {
+      const floor = ground + level * storey;
+      if (floor - 0.08 <= OVERHANG_CLEARANCE) continue;
+      const length = (alongX ? hx : hz) * 2 * span;
+      const out = (alongX ? hz : hx) + depth / 2;
+      const place = (kind: PropKind, y: number, thick: number, tall: number, off: number, colour: string) =>
+        alongX ? add(kind, x, y, z + side * (out + off), length, tall, thick, colour) : add(kind, x + side * (out + off), y, z, thick, tall, length, colour);
+      place('slab', floor, depth, 0.16, 0, '#cfc8ba');
+      place('rail', floor + 0.55, 0.07, 0.95, depth / 2 - 0.04, '#2f333b');
+    }
+  };
+  const tall = top > style.street.height + style.windows.up * 1.6;
+
   switch (district) {
     case 'marina': {
       // A pitched roof running along the house, a chimney, and a striped awning over the door.
@@ -149,6 +181,13 @@ export function buildingProps(district: District, b: Obstacle): Prop[] {
         else add('neon', x + hx * 0.9, top + 0.25 + signHeight / 2, z, 0.3, signHeight, hz * 1.4, pickBy(NEON, r2));
       }
       if (r2 > 0.6 && top > 8) add('neon', x + hx + 0.2, top * 0.6, z + hz * 0.6, 0.25, top * 0.45, 1.1, pickBy(NEON, r));
+      // Motels: a walkway with a rail along every upper floor, on one long face or both.
+      if (tall && r2 < 0.7) {
+        balconies(1, 0.96, 1.2);
+        if (r > 0.6) balconies(-1, 0.96, 1.2);
+      }
+      // A stair house on the bigger roofs.
+      if (Math.min(hx, hz) > 4 && r2 > 0.3) add('roof-house', x + hx * 0.35, top + 1.2, z + hz * 0.25, 2.6, 2.4, 2.6, '#8f8a82');
       break;
     }
     case 'causeway': {
@@ -159,6 +198,7 @@ export function buildingProps(district: District, b: Obstacle): Prop[] {
         add('tank-roof', x + hx * 0.4, top + 3.9, z - hz * 0.4, radius * 2.3, 1.1, radius * 2.3, '#4a4e57');
       }
       add('air-unit', x - hx * 0.4, top + 0.5, z + hz * 0.4, 1.6, 1, 1.6, '#b8bec6');
+      if (Math.min(hx, hz) > 5 && r2 > 0.4) add('roof-house', x - hx * 0.3, top + 1.4, z - hz * 0.3, 3.4, 2.8, 3, '#6f757d');
       break;
     }
     case 'backroads': {

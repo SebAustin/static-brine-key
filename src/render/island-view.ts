@@ -192,6 +192,9 @@ const PROP_SHAPES: Readonly<Record<PropKind, () => BufferGeometry>> = {
   neon: () => unitBox,
   hull: () => new CylinderGeometry(0.5, 0.35, 1, 6).rotateX(Math.PI / 2),
   'boat-cabin': () => unitBox,
+  slab: () => unitBox,
+  rail: () => unitBox,
+  'roof-house': () => unitBox,
 };
 
 export interface IslandView {
@@ -234,7 +237,8 @@ export function createIslandView(layout: WorldLayout): IslandView {
   // Buildings: one instanced mesh per District, each with its own window grid drawn by the shader.
   const facades = DISTRICTS.map((district) => {
     const buildings = byKind('building').filter((b) => (districtAt(layout, b.centre.x, b.centre.z) ?? 'motel-strip') === district);
-    const facade = createFacadeMaterial(DISTRICT_STYLES[district].windows, DISTRICT_STYLES[district].windowGlow);
+    const style = DISTRICT_STYLES[district];
+    const facade = createFacadeMaterial(style.windows, style.windowGlow, style.street);
     if (buildings.length > 0) root.add(instanced(unitBox, facade.material, buildings.map((b) => boxOf(b, wallColour(district, b)))));
     return facade;
   });
