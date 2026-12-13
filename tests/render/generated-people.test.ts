@@ -68,6 +68,7 @@ describe('loadGeneratedPeople', () => {
     expect(models).not.toBe(codeBuiltModels);
     const generated = models.person(OUTFIT_LOOKS['denim-jacket']);
     expect(generated.root.getObjectByProperty('type', 'Mesh')?.parent?.parent?.scale.y).toBeCloseTo(HEAD_TOP / 3.4, 5);
+    expect(models.person(OUTFIT_LOOKS['black-hoodie']).root.getObjectByProperty('type', 'Mesh')?.parent?.parent?.scale.y).not.toBeCloseTo(HEAD_TOP / 3.4, 5);
     expect(lookKey(OUTFIT_LOOKS['black-hoodie'])).not.toBe(lookKey(OUTFIT_LOOKS['denim-jacket']));
     expect(models.vehicle).toBe(codeBuiltModels.vehicle);
   });
@@ -93,7 +94,7 @@ describe('loadPeople', () => {
     giveUp();
     const models = (await dressing)(codeBuiltModels);
     // A generated person stands in a holder scaled to their stature; a code-built one is drawn at its own size.
-    const generated = (look: (typeof quick.looks)[number]): boolean => models.person(look).root.children[0]?.scale.y !== 1;
+    const generated = (look: (typeof quick.looks)[number]): boolean => Math.abs((models.person(look).root.children[0]?.children[0]?.scale.y ?? 0) - HEAD_TOP / 3.4) < 1e-6;
     expect(generated(quick.looks[0]!)).toBe(true);
     expect(generated(slow.looks[0]!)).toBe(false);
   });

@@ -21,7 +21,7 @@ import {
 import { headingOf, VEHICLE_SPECS, type Snapshot, type VehicleState, type WorldLayout } from '../sim';
 import { createCarModel, setVehicleGlow, type CarModel } from './car-model';
 import type { Look } from './character-rig';
-import { codeBuiltModels, type ModelSource } from './models';
+import { codeBuiltModels, shedDetail, type ModelSource } from './models';
 import { createPedestrianLayer } from './pedestrian-view';
 import { createProtagonistModel } from './protagonist-model';
 import { chaseTarget, dampFactor } from './chase-camera';
@@ -347,7 +347,10 @@ export function createWorldView(canvas: HTMLCanvasElement, layout: WorldLayout, 
       if (post) {
         post.render(time);
         watch.frame(frameSeconds);
-        if (watch.slow) applyPost();
+        if (watch.slow) {
+          applyPost();
+          shedDetail();
+        }
       } else renderer.render(scene, camera);
     },
     setQuality(next) {

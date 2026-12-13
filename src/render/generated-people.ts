@@ -1,7 +1,7 @@
 import { AnimationMixer, Box3, Group, LoopRepeat, SkinnedMesh, type AnimationAction, type AnimationClip, type Object3D } from 'three';
 import { clone as cloneRigged } from 'three/addons/utils/SkeletonUtils.js';
 import { HEAD_TOP, lookKey, type Look } from './character-rig';
-import type { ModelSource, Person } from './models';
+import { isDetailShed, type ModelSource, type Person } from './models';
 import type { Outfit } from '../sim';
 import { lookFor, WARDROBE } from './pedestrian-view';
 import { farOff } from './people';
@@ -152,13 +152,40 @@ export function generatedPerson(asset: PersonAsset, stride = 0): Person {
   };
 }
 
+/**
+ * A generated person who gives way to `plain` (the code-built figure of the same Look) once the
+ * machine is found too slow for them: a skinned figure of thousands of triangles is what a machine
+ * drawing in software feels most.
+ */
+function sheddable(generated: Person, plain: () => Person): Person {
+  const root = new Group();
+  root.add(generated.root);
+  let shown = generated;
+  return {
+    root,
+    move(motion) {
+      if (shown === generated && isDetailShed()) {
+        root.remove(generated.root);
+        generated.dispose();
+        shown = plain();
+        root.add(shown.root);
+      }
+      shown.move(motion);
+    },
+    dispose() {
+      shown.dispose();
+    },
+  };
+}
+
 /** A ModelSource whose people in the given Looks are generated; everyone and everything else comes from `base`. */
 export function withGeneratedPeople(base: ModelSource, people: ReadonlyMap<string, PersonAsset>): ModelSource {
   return {
     ...base,
     person(look: Look, stride?: number) {
       const asset = people.get(lookKey(look));
-      return asset ? generatedPerson(asset, stride) : base.person(look, stride);
+      if (!asset || isDetailShed()) return base.person(look, stride);
+      return sheddable(generatedPerson(asset, stride), () => base.person(look, stride));
     },
   };
 }

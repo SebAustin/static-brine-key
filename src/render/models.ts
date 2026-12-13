@@ -85,6 +85,21 @@ export interface Person extends Figure {
   move(motion: Motion): void;
 }
 
+let detailShed = false;
+
+/**
+ * This machine cannot keep up (the frame watch in scene.ts found it slow): for the rest of the
+ * visit, models that cost more than the code-built ones give way to them.
+ */
+export function shedDetail(): void {
+  detailShed = true;
+}
+
+/** Whether costly models have been given up on for this visit. */
+export function isDetailShed(): boolean {
+  return detailShed;
+}
+
 /** Brine Key's vehicles and people, built in code (see vehicle-models.ts and character-rig.ts). */
 export const codeBuiltModels: ModelSource = {
   vehicle(type, police) {
