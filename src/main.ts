@@ -348,6 +348,8 @@ interface NightOptions {
 
 /** How long the Night waits for the generated models before starting with the code-built ones. */
 const MODELS_TIMEOUT_MS = 4000;
+/** The people are some 8 MB between them: whoever has arrived by now is used, the rest stay code-built. */
+const PEOPLE_TIMEOUT_MS = 6000;
 let models: Promise<ModelSource> | null = null;
 
 /**
@@ -363,13 +365,25 @@ function readModels(quality: Settings['quality']): Promise<ModelSource> {
 }
 
 function generatedModels(): Promise<ModelSource> {
-  models ??= Promise.race([
+  const after = (ms: number): Promise<void> => new Promise((resolve) => window.setTimeout(resolve, ms));
+  // Vehicles and people load side by side and are given up on separately: slow people cost only the people.
+  const vehicles = Promise.race([
     import('./render/generated-models').then(({ loadGeneratedModels }) => loadGeneratedModels()),
-    new Promise<ModelSource>((resolve) => window.setTimeout(() => resolve(codeBuiltModels), MODELS_TIMEOUT_MS)),
+    after(MODELS_TIMEOUT_MS).then(() => codeBuiltModels),
   ]).catch((error: unknown) => {
-    console.warn('Generated models not loaded:', error);
+    console.warn('Generated vehicles not loaded:', error);
     return codeBuiltModels;
   });
+  const keep = (base: ModelSource): ModelSource => base;
+  const patience = after(PEOPLE_TIMEOUT_MS);
+  const people = Promise.race([
+    import('./render/generated-people').then(({ loadPeople }) => loadPeople(console.warn, undefined, undefined, patience)),
+    patience.then(() => keep),
+  ]).catch((error: unknown) => {
+    console.warn('Generated people not loaded:', error);
+    return keep;
+  });
+  models ??= Promise.all([vehicles, people]).then(([source, dress]) => dress(source));
   return models;
 }
 // Start fetching while the title screen is up, unless this visit will not draw them.

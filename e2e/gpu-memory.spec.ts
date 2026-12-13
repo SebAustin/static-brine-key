@@ -11,8 +11,10 @@ import { expect, test, type Page } from '@playwright/test';
  */
 // Programs: about 39 with the frame's finishing passes on (post.ts: bloom, the grade and, on High,
 // ambient occlusion each bring a fixed few; rain and lamp halos one each). Textures: about 22, most
-// of them those passes' render targets. Both are fixed costs: a leak grows without limit.
-const CEILING = { geometries: 400, textures: 30, programs: 48 } as const;
+// of them those passes' render targets. Generated people (generated-people.ts) add one texture per
+// model and one small bone texture per person on screen, handed back as they leave: about 44 in a
+// crowd, and no more than 22 + 12 models + 25 people. All are bounded: a leak grows without limit.
+const CEILING = { geometries: 400, textures: 64, programs: 48 } as const;
 
 /**
  * 15 s of play at 60 ticks a second: a per-frame leak passes the ceiling several times over by

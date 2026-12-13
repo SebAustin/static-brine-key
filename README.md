@@ -222,7 +222,7 @@ AI did two different jobs: it built the game, and it speaks inside it.
 | Claude Code subagents | Claude Opus 5.5, Claude Fable 5.2 | An independent review of a ticket's diff before it shipped, recorded from ticket 07 onward with what the review found. | "Review fixes" or "Found in review" in the files under [.scratch/static/issues](.scratch/static/issues/) |
 | ElevenLabs, through Vercel AI Gateway | Flash v2.5 | Recorded the 32 fixed voice clips (Rosa, the anchor, Dex). | [public/voice](public/voice/), [scripts/record-clips.ts](scripts/record-clips.ts), [ASSETS.md](ASSETS.md) |
 
-The 32 voice clips are the only generated files. No image, 3D model, music or sound effect was generated: vehicles, people, buildings, Landmarks, music and ambient sound are all built or synthesised in code. The asset ledger says how.
+The generated files are the 32 voice clips, four car bodies and twelve people (Rosa in her four outfits and eight locals). Buildings, Landmarks, the scooter, drivers, music and ambient sound are built or synthesised in code, as are the cars and people shown on Low quality. The asset ledger says how each was made.
 
 ### Inside the game
 
