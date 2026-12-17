@@ -101,5 +101,6 @@ test('graphics quality changes what a frame costs, from the pause menu', async (
   const high = await cost('high');
   const low = await cost('low');
   expect(low.pixelRatio).toBeLessThan(high.pixelRatio);
-  expect(low.calls).toBeLessThan(high.calls * 0.8);
+  // The count is the last frame drawn, and a software frame at High can take longer than the wait above: ask until a Low frame has been.
+  await expect.poll(async () => (await page.evaluate(() => window.__static!.stats())).calls, { timeout: 20_000 }).toBeLessThan(high.calls * 0.8);
 });
