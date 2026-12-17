@@ -12,8 +12,30 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const path = process.argv[2];
 if (!path) throw new Error('Usage: pnpm tsx scripts/measure-model.ts <file.glb>');
+/** The file with its pictures left out: Node cannot decode them, and the shape is all that is measured. */
+function withoutPictures(file: Buffer): ArrayBuffer {
+  const length = file.readUInt32LE(12);
+  const json = JSON.parse(file.subarray(20, 20 + length).toString('utf8')) as Record<string, unknown>;
+  if (!json['images']) return file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
+  delete json['images'];
+  delete json['textures'];
+  delete json['samplers'];
+  json['materials'] = [{ name: 'plain' }];
+  let text = Buffer.from(JSON.stringify(json), 'utf8');
+  text = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, 0x20)]);
+  const rest = file.subarray(20 + length);
+  const header = Buffer.alloc(20);
+  header.write('glTF', 0, 'ascii');
+  header.writeUInt32LE(2, 4);
+  header.writeUInt32LE(20 + text.length + rest.length, 8);
+  header.writeUInt32LE(text.length, 12);
+  header.write('JSON', 16, 'ascii');
+  const out = Buffer.concat([header, text, rest]);
+  return out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength);
+}
+
 const file = readFileSync(path);
-const gltf = await new GLTFLoader().parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength), '');
+const gltf = await new GLTFLoader().parseAsync(withoutPictures(file), '');
 let geometry: BufferGeometry | null = null;
 gltf.scene.traverse((node) => {
   const mesh = node as { isMesh?: boolean; geometry?: BufferGeometry };

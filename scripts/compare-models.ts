@@ -1,11 +1,11 @@
 /**
- * The same views of Rosa's car with its generated body and with the code-built one
- * (`?models=code`), to judge a generated model against what it replaces.
+ * The same views of Rosa's car with each kind of body: code-built (`?models=code`), faceted
+ * (`?models=faceted`) and realistic (the default), to judge a model against what it replaces.
  *
  *   pnpm dev                       # in one terminal
  *   pnpm tsx scripts/compare-models.ts [--url http://localhost:5173]
  *
- * Pictures land in test-results/models/: <view>-code.jpg and <view>-generated.jpg.
+ * Pictures land in test-results/models/: <view>-code.jpg, <view>-faceted.jpg and <view>-realistic.jpg.
  */
 import { mkdirSync } from 'node:fs';
 import { chromium, type Page } from '@playwright/test';
@@ -57,13 +57,13 @@ const VIEWS: readonly View[] = [
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu'] });
 for (const view of VIEWS) {
-  for (const models of ['code', 'generated'] as const) {
+  for (const models of ['code', 'faceted', 'realistic'] as const) {
     const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
     const problems: string[] = [];
     page.on('console', (message) => ['error', 'warning'].includes(message.type()) && problems.push(message.text()));
     page.on('pageerror', (error) => problems.push(error.message));
     await page.addInitScript(`localStorage.setItem('static.settings', JSON.stringify({ quality: 'high' }))`);
-    await page.goto(`${BASE}/?${view.query}&${QUIET}${models === 'code' ? '&models=code' : ''}`);
+    await page.goto(`${BASE}/?${view.query}&${QUIET}${models === 'realistic' ? '' : `&models=${models}`}`);
     await page.waitForFunction('(window.__static?.snapshot().tick ?? 0) > 60', null, { timeout: 120_000 });
     await page.waitForTimeout(1500);
     await view.before?.(page);

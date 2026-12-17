@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Box3, BoxGeometry, BufferGeometry, Vector3 } from 'three';
+import { Box3, BoxGeometry, BufferAttribute, BufferGeometry, Texture, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { describe, expect, it } from 'vitest';
 import { VEHICLE_SPECS, wheelMountPoints } from '../../src/sim';
 import { fitBody, GENERATED_BODIES, generatedModels, loadGeneratedModels, type GeneratedBody } from '../../src/render/generated-models';
 import { codeBuiltModels, type Finish, type VehicleShape } from '../../src/render/models';
+import { fitTexturedBody, type TexturedShell } from '../../src/render/textured-body';
 
 const SPEC = VEHICLE_SPECS.hatchback;
 
@@ -207,10 +208,15 @@ describe('loading the generated models', () => {
     const reports: string[] = [];
     let fetched = 0;
 
-    const source = await loadGeneratedModels((message) => reports.push(message), { hatchback: BODY }, async () => {
-      fetched += 1;
-      return shell();
-    });
+    const source = await loadGeneratedModels(
+      (message) => reports.push(message),
+      { hatchback: BODY },
+      async () => {
+        fetched += 1;
+        return shell();
+      },
+      {},
+    );
 
     expect(reports).toEqual([]);
     expect(fetched).toBe(1);
@@ -224,11 +230,92 @@ describe('loading the generated models', () => {
   ])('says so and keeps the code-built body when a file %s', async (_, fetchShell) => {
     const reports: string[] = [];
 
-    const source = await loadGeneratedModels((message) => reports.push(message), { hatchback: BODY }, fetchShell);
+    const source = await loadGeneratedModels((message) => reports.push(message), { hatchback: BODY }, fetchShell, {});
 
     expect(reports).toHaveLength(1);
     expect(reports[0]).toContain('/models/test.glb');
     expect(source.vehicle('hatchback', false).parts[0]?.geometry).toBe(codeBuiltModels.vehicle('hatchback', false).parts[0]?.geometry);
+  });
+});
+
+describe('a realistic body', () => {
+  const REAL = { url: '/models/real.glb', forward: 'z' as const, wheels: BODY.wheels, windows: BODY.windows, headlamp: BODY.headlamp, taillamp: BODY.taillamp, seat: BODY.seat };
+  const textured = async (): Promise<TexturedShell> => {
+    const geometry = shell();
+    geometry.setAttribute('uv', new BufferAttribute(new Float32Array(geometry.getAttribute('position').count * 2), 2));
+    return { geometry, map: new Texture() };
+  };
+
+  it('is drawn in place of the faceted body, as one textured part with the game lamps', async () => {
+    const reports: string[] = [];
+    let faceted = 0;
+    const source = await loadGeneratedModels(
+      (message) => reports.push(message),
+      { hatchback: BODY },
+      async () => {
+        faceted += 1;
+        return shell();
+      },
+      { hatchback: REAL },
+      textured,
+    );
+
+    expect(reports).toEqual([]);
+    expect(faceted).toBe(0);
+    const shape = source.vehicle('hatchback', false);
+    expect(shape.parts.map((part) => part.finish)).toEqual(['paint', 'lights']);
+    expect(shape.parts[0]?.map).toBeInstanceOf(Texture);
+  });
+
+  it('drops its own wheels and anything over the game tyres, and sits on the physics wheels', async () => {
+    const shape = fitTexturedBody(await textured(), REAL, SPEC);
+    const body = shape.parts[0]!.geometry;
+    const all = shell().toNonIndexed().getAttribute('position').count;
+    expect(body.getAttribute('position').count).toBeLessThan(all);
+    expect(body.getAttribute('uv').count).toBe(body.getAttribute('position').count);
+    // The test shell's sides above the sill are its glasshouse; its roof and lower flanks are not.
+    const glazing = Array.from(body.getAttribute('glazing').array as Float32Array);
+    expect(glazing).toContain(1);
+    expect(glazing).toContain(0);
+    const [front] = wheelMountPoints(SPEC);
+    expect(boxOf(body).min.y).toBeLessThan(front!.y);
+  });
+
+  it('paints a police car white on its doors and roof, and nothing else', async () => {
+    const shell = await textured();
+    const share = (police: boolean): number[] => Array.from(fitTexturedBody(shell, { ...REAL, livery: { rear: -0.2, front: 0.1 } }, SPEC, police).parts[0]!.geometry.getAttribute('livery').array as Float32Array);
+    expect(share(false).every((value) => value === 0)).toBe(true);
+    expect(share(true)).toContain(1);
+    expect(share(true)).toContain(0);
+  });
+
+  it('leaves out a body still on its way when patience runs out, and keeps those that arrived', async () => {
+    let giveUp = (): void => {};
+    const patience = new Promise<void>((resolve) => (giveUp = resolve));
+    const loading = loadGeneratedModels(
+      () => {},
+      { hatchback: BODY, van: { ...BODY, url: '/models/slow.glb' } },
+      (url) => (url === '/models/slow.glb' ? new Promise(() => {}) : Promise.resolve(shell())),
+      {},
+      undefined,
+      patience,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    giveUp();
+    const source = await loading;
+
+    expect(source.vehicle('hatchback', false).parts.map((part) => part.finish)).toEqual(['paint', 'trim', 'glass', 'lights']);
+    expect(source.vehicle('van', false).parts[0]?.geometry).toBe(codeBuiltModels.vehicle('van', false).parts[0]?.geometry);
+  });
+
+  it('gives way to the faceted body when its file will not load', async () => {
+    const reports: string[] = [];
+    const source = await loadGeneratedModels((message) => reports.push(message), { hatchback: BODY }, async () => shell(), { hatchback: REAL }, () =>
+      Promise.reject(new Error('404')),
+    );
+
+    expect(reports).toEqual(['Realistic hatchback body not used (/models/real.glb): 404']);
+    expect(source.vehicle('hatchback', false).parts.map((part) => part.finish)).toEqual(['paint', 'trim', 'glass', 'lights']);
   });
 });
 

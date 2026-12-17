@@ -5,7 +5,8 @@ import { merge, part } from './kit';
 import { poolMaterial, poolTexture } from './street-lights';
 import { painted, surface } from './surface';
 import { PAINT } from './vehicle-colours';
-import { codeBuiltModels, type Figure, type Finish, type ModelSource } from './models';
+import { codeBuiltModels, type Figure, type Finish, type ModelSource, type VehiclePart } from './models';
+import { tintedPaint } from './paint-tint';
 
 export interface CarModel {
   readonly root: Group;
@@ -55,9 +56,11 @@ export function setVehicleGlow(glow: number): void {
   beam?.material.color.copy(HEADLIGHT).multiplyScalar(0.22 * beamGlow);
 }
 
+// A black tyre round a dark steel wheel with a lighter hub: round enough to sit under a realistic body.
 const tyreGeometry = merge([
-  part(new CylinderGeometry(1, 1, 1, 12), '#1a1d22', { rotate: [0, 0, Math.PI / 2], scale: [1, 0.28, 1] }),
-  part(new CylinderGeometry(0.55, 0.55, 1, 8), '#c9d1d9', { rotate: [0, 0, Math.PI / 2], scale: [1, 0.3, 1] }),
+  part(new CylinderGeometry(1, 1, 1, 20), '#16181c', { rotate: [0, 0, Math.PI / 2], scale: [1, 0.28, 1] }),
+  part(new CylinderGeometry(0.66, 0.66, 1, 16), '#4b5056', { rotate: [0, 0, Math.PI / 2], scale: [1, 0.3, 1] }),
+  part(new CylinderGeometry(0.22, 0.22, 1, 10), '#8a9097', { rotate: [0, 0, Math.PI / 2], scale: [1, 0.32, 1] }),
 ]);
 
 function createWheel(radius: number): { pivot: Group; spinner: Group } {
@@ -117,7 +120,16 @@ export function createCarModel(vehicle: Pick<VehicleState, 'type' | 'colour' | '
   let shownColour = vehicle.colour;
   const bodyMaterial = surface(paint, PAINT_FINISH, true);
   const finishes: Readonly<Record<Finish, Material>> = { paint: bodyMaterial, trim: painted(), glass: glassMaterial, lights: lightMaterial };
-  root.add(...shape.parts.map((shaped) => new Mesh(shaped.geometry, finishes[shaped.finish])));
+  // A textured body brings its own pictures: its white panels follow the paint (and the damage) in bodyMaterial.
+  const textured: Material[] = [];
+  const materialFor = (shaped: VehiclePart): Material => {
+    if (!shaped.map || shaped.finish !== 'paint') return finishes[shaped.finish];
+    const material = tintedPaint(shaped.map, bodyMaterial.color, PAINT_FINISH);
+    if (shaped.normalMap) material.normalMap = shaped.normalMap;
+    textured.push(material);
+    return material;
+  };
+  root.add(...shape.parts.map((shaped) => new Mesh(shaped.geometry, materialFor(shaped))));
   const smoke = createSmoke();
   smoke.position.set(0, h.y, h.z * 0.6);
   root.add(smoke);
@@ -169,6 +181,7 @@ export function createCarModel(vehicle: Pick<VehicleState, 'type' | 'colour' | '
     dispose() {
       driver?.figure.dispose();
       bodyMaterial.dispose();
+      textured.forEach((material) => material.dispose());
       lights?.red.dispose();
       lights?.blue.dispose();
     },

@@ -346,7 +346,7 @@ interface NightOptions {
   readonly startingHeat?: number;
 }
 
-/** How long the Night waits for the generated models before starting with the code-built ones. */
+/** The car bodies are some 4 MB between them: those that have arrived by now are used, the rest stay code-built. */
 const MODELS_TIMEOUT_MS = 4000;
 /** The people are some 8 MB between them: whoever has arrived by now is used, the rest stay code-built. */
 const PEOPLE_TIMEOUT_MS = 6000;
@@ -356,8 +356,9 @@ let models: Promise<ModelSource> | null = null;
  * The vehicles that have a generated body (see ASSETS.md) are drawn with it, except on Low quality:
  * a generated body is some thirty times the triangles of a code-built one, which a machine drawing
  * in software feels. `?models=code` keeps every vehicle code-built on any quality, to compare the
- * two or to rule a model out. The files load once, starting as the page opens; a load that fails
- * or stalls leaves the code-built models for this visit. The choice is made as a Night starts.
+ * two or to rule a model out. The files load once, starting as the page opens; a body or person
+ * that fails to load, or has not arrived in time, is code-built for this visit. The choice is made
+ * as a Night starts.
  */
 function readModels(quality: Settings['quality']): Promise<ModelSource> {
   if (quality === 'low' || new URLSearchParams(window.location.search).get('models') === 'code') return Promise.resolve(codeBuiltModels);
@@ -365,11 +366,19 @@ function readModels(quality: Settings['quality']): Promise<ModelSource> {
 }
 
 function generatedModels(): Promise<ModelSource> {
+  if (models) return models;
   const after = (ms: number): Promise<void> => new Promise((resolve) => window.setTimeout(resolve, ms));
   // Vehicles and people load side by side and are given up on separately: slow people cost only the people.
+  // The clock starts now, so it covers fetching the loader's own code too.
+  const carPatience = after(MODELS_TIMEOUT_MS);
+  const faceted = new URLSearchParams(window.location.search).get('models') === 'faceted';
   const vehicles = Promise.race([
-    import('./render/generated-models').then(({ loadGeneratedModels }) => loadGeneratedModels()),
-    after(MODELS_TIMEOUT_MS).then(() => codeBuiltModels),
+    import('./render/generated-models').then(({ loadGeneratedModels }) =>
+      // ?models=faceted keeps the faceted bodies, to compare them with the realistic ones.
+      loadGeneratedModels(console.warn, undefined, undefined, faceted ? {} : undefined, undefined, carPatience),
+    ),
+    // Should the loader's code itself not arrive, a little after the bodies' own deadline.
+    after(MODELS_TIMEOUT_MS + 1000).then(() => codeBuiltModels),
   ]).catch((error: unknown) => {
     console.warn('Generated vehicles not loaded:', error);
     return codeBuiltModels;
@@ -383,7 +392,7 @@ function generatedModels(): Promise<ModelSource> {
     console.warn('Generated people not loaded:', error);
     return keep;
   });
-  models ??= Promise.all([vehicles, people]).then(([source, dress]) => dress(source));
+  models = Promise.all([vehicles, people]).then(([source, dress]) => dress(source));
   return models;
 }
 // Start fetching while the title screen is up, unless this visit will not draw them.

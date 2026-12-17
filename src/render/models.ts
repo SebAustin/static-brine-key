@@ -1,4 +1,4 @@
-import type { BufferGeometry, Object3D } from 'three';
+import type { BufferGeometry, Object3D, Texture } from 'three';
 import { VEHICLE_SPECS, type VehicleType } from '../sim';
 import type { Look } from './character-rig';
 import { codeBuiltPerson, codeBuiltSeated } from './people';
@@ -41,15 +41,20 @@ export type Finish =
 export interface VehiclePart {
   readonly geometry: BufferGeometry;
   readonly finish: Finish;
+  /**
+   * A textured part's own pictures. On a 'paint' part, the map's white panels take the car's paint
+   * and everything else (trim, glass, lamps) keeps its own colour: see paint-tint.ts.
+   */
+  readonly map?: Texture;
+  readonly normalMap?: Texture;
 }
 
 /**
  * A vehicle's body in its physics box's frame (+z forward). Wheels are not part of it: the car
  * places its own at the physics wheel mounts, so they turn, steer and ride the suspension.
  *
- * Its geometry is shared by every car of the type, so a car never disposes it. Parts draw with
- * their finish's material; a generated model with textures of its own will need a part that brings
- * its own material, added when one exists.
+ * Its geometry and textures are shared by every car of the type, so a car never disposes them.
+ * Parts draw with their finish's material, built round the part's own textures when it has them.
  */
 export interface VehicleShape {
   /** Drawn in this order. */

@@ -2,6 +2,9 @@ import { BoxGeometry, BufferAttribute, BufferGeometry, type Mesh, type Object3D 
 import { VEHICLE_SPECS, wheelMountPoints, type VehicleSpec, type VehicleType } from '../sim';
 import { merge, part } from './kit';
 import { codeBuiltModels, type ModelSource, type VehicleShape } from './models';
+import { fetchTexturedShell, fitTexturedBody, TEXTURED_BODIES, type TexturedBody, type TexturedShell } from './textured-body';
+
+type TexturedBodies = Readonly<Partial<Record<VehicleType, TexturedBody>>>;
 
 /**
  * Vehicle bodies from generated model files (see ASSETS.md), standing in for the code-built ones
@@ -113,12 +116,12 @@ export const GENERATED_BODIES: Bodies = {
 };
 
 /** How much of its travel a parked car's suspension hangs at: where the wheels sit under the body. */
-const REST_SAG = 0.6;
+export const REST_SAG = 0.6;
 /** Everything this much further out than a modelled wheel's tread is body (the arch), and stays. */
-const ARCH_CLEARANCE = 1.1;
+export const ARCH_CLEARANCE = 1.1;
 /** The arch opened round each of the game's wheels: this many flat sides, clear of the tyre by this much of its radius. */
 const ARCH_SIDES = 10;
-const TYRE_CLEARANCE = 1.12;
+export const TYRE_CLEARANCE = 1.12;
 /** A face leaning further towards the ground than this is an underside, not a window. */
 const UNDERSIDE = -0.3;
 /** Lamp size in metres: across, up, and proud of the body. */
@@ -130,7 +133,7 @@ const LIVERY = '#f1f1ee';
 type Point = readonly [number, number, number];
 type Triangle = readonly [Point, Point, Point];
 
-interface Fit {
+export interface Fit {
   readonly scale: number;
   readonly up: number;
   readonly along: number;
@@ -149,7 +152,7 @@ function trianglesOf(shell: BufferGeometry, body: GeneratedBody): Triangle[] {
 }
 
 /** The scale and offsets that take the file's units to the car's physics frame. */
-function fitOf(body: GeneratedBody, spec: VehicleSpec, length: number): Fit {
+export function fitOf(body: Pick<GeneratedBody, 'wheels'>, spec: VehicleSpec, length: number): Fit {
   const [front, , rear] = wheelMountPoints(spec);
   if (!front || !rear) throw new Error('A vehicle needs front and rear wheels');
   const wheelbase = body.wheels.front - body.wheels.rear;
@@ -321,9 +324,9 @@ function interior(body: GeneratedBody, fit: Fit): BufferGeometry {
 }
 
 /** Head (warm) and tail (red) lamps where this body carries them, as the code-built cars have them. */
-function lamps(body: GeneratedBody, fit: Fit): BufferGeometry {
+export function lamps(body: Pick<GeneratedBody, 'headlamp' | 'taillamp'>, fit: Fit, size: readonly [number, number, number] = LAMP): BufferGeometry {
   const lamp = ([x, y, z]: readonly [number, number, number], side: number, colour: string) =>
-    part(box, colour, { at: [side * x * fit.scale, y * fit.scale + fit.up, z * fit.scale + fit.along], scale: [...LAMP] });
+    part(box, colour, { at: [side * x * fit.scale, y * fit.scale + fit.up, z * fit.scale + fit.along], scale: [...size] });
   return merge([
     lamp(body.headlamp, -1, '#fff2c4'),
     lamp(body.headlamp, 1, '#fff2c4'),
@@ -396,16 +399,33 @@ function shellOf(root: Object3D): BufferGeometry {
 /**
  * Load and fit every generated body, and answer with a source that uses them. A file that fails
  * to load, or does not fit, is reported and its type keeps the code-built body: the game never
- * breaks for want of a model. `bodies` and `fetchShell` are there for tests.
+ * breaks for want of a model. Once `giveUp` settles, the bodies still on their way are left out
+ * (code-built for this visit) and the source is answered with those that arrived. The other
+ * parameters are there for tests.
  */
 export async function loadGeneratedModels(
   report: (message: string) => void = console.warn,
   bodies: Bodies = GENERATED_BODIES,
   fetchShell: (url: string) => Promise<BufferGeometry> = fetchGltfShell,
+  textured: TexturedBodies = TEXTURED_BODIES,
+  fetchTextured: (url: string) => Promise<TexturedShell> = fetchTexturedShell,
+  giveUp: Promise<unknown> = new Promise(() => {}),
 ): Promise<ModelSource> {
   const fitted: Partial<Record<VehicleType, FittedBody>> = {};
-  await Promise.all(
+  const all = Promise.all(
     (Object.entries(bodies) as [VehicleType, GeneratedBody][]).map(async ([type, body]) => {
+      // A realistic body comes first; the faceted one stands in if it will not load or fit.
+      const realistic = textured[type];
+      if (realistic) {
+        try {
+          const shell = await fetchTextured(realistic.url);
+          const civilian = fitTexturedBody(shell, realistic, VEHICLE_SPECS[type]);
+          fitted[type] = { civilian, police: realistic.livery ? fitTexturedBody(shell, realistic, VEHICLE_SPECS[type], true) : civilian };
+          return;
+        } catch (error) {
+          report(`Realistic ${type} body not used (${realistic.url}): ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
       try {
         const shell = await fetchShell(body.url);
         const civilian = fitBody(shell, body, VEHICLE_SPECS[type]);
@@ -415,7 +435,9 @@ export async function loadGeneratedModels(
       }
     }),
   );
-  return generatedModels(fitted);
+  await Promise.race([all, giveUp]);
+  // A copy: a body that arrives after this is not used.
+  return generatedModels({ ...fitted });
 }
 
 async function fetchGltfShell(url: string): Promise<BufferGeometry> {

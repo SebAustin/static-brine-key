@@ -83,6 +83,8 @@ test('Escape pauses the Night and resumes it; a hidden tab pauses it too', async
 });
 
 test('graphics quality changes what a frame costs, from the pause menu', async ({ page }) => {
+  // It switches quality twice in the densest District, which takes about 25 s on a busy machine (the default limit is 30 s).
+  test.setTimeout(90_000);
   // Motel Strip at dusk: dense streets, neon, the most props on the island.
   await page.goto('/?spawn=-200,4.5,90&ai=off&music=off&broadcasts=off');
   await page.waitForFunction(() => (window.__static?.snapshot().tick ?? 0) > 30);
