@@ -1,7 +1,7 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, type Mesh, type Object3D } from 'three';
 import { VEHICLE_SPECS, wheelMountPoints, type VehicleSpec, type VehicleType } from '../sim';
 import { merge, part } from './kit';
-import { codeBuiltModels, type ModelSource, type VehicleShape } from './models';
+import { codeBuiltModels, isDetailShed, type ModelSource, type VehicleShape } from './models';
 import { fetchTexturedShell, fitTexturedBody, TEXTURED_BODIES, type TexturedBody, type TexturedShell } from './textured-body';
 
 type TexturedBodies = Readonly<Partial<Record<VehicleType, TexturedBody>>>;
@@ -379,7 +379,8 @@ export function generatedModels(fitted: Readonly<Partial<Record<VehicleType, Fit
     ...codeBuiltModels,
     vehicle(type, police) {
       const body = fitted[type];
-      if (!body) return codeBuiltModels.vehicle(type, police);
+      // A machine found too slow for these gets the code-built bodies for the rest of the visit.
+      if (!body || isDetailShed()) return codeBuiltModels.vehicle(type, police);
       return police ? body.police : body.civilian;
     },
   };

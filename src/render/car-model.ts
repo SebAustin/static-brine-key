@@ -5,7 +5,7 @@ import { merge, part } from './kit';
 import { poolMaterial, poolTexture } from './street-lights';
 import { painted, surface } from './surface';
 import { PAINT } from './vehicle-colours';
-import { codeBuiltModels, type Figure, type Finish, type ModelSource, type VehiclePart } from './models';
+import { codeBuiltModels, isDetailShed, type Figure, type Finish, type ModelSource, type VehiclePart } from './models';
 import { tintedPaint } from './paint-tint';
 
 export interface CarModel {
@@ -129,7 +129,17 @@ export function createCarModel(vehicle: Pick<VehicleState, 'type' | 'colour' | '
     textured.push(material);
     return material;
   };
-  root.add(...shape.parts.map((shaped) => new Mesh(shaped.geometry, materialFor(shaped))));
+  let bodyMeshes = shape.parts.map((shaped) => new Mesh(shaped.geometry, materialFor(shaped)));
+  root.add(...bodyMeshes);
+  /** A textured body gives way to the code-built one, once, when the machine is found too slow for it. */
+  const shedTexturedBody = (): void => {
+    if (textured.length === 0 || !isDetailShed()) return;
+    root.remove(...bodyMeshes);
+    textured.forEach((material) => material.dispose());
+    textured.length = 0;
+    bodyMeshes = codeBuiltModels.vehicle(vehicle.type, police).parts.map((plain) => new Mesh(plain.geometry, finishes[plain.finish]));
+    root.add(...bodyMeshes);
+  };
   const smoke = createSmoke();
   smoke.position.set(0, h.y, h.z * 0.6);
   root.add(smoke);
@@ -186,6 +196,7 @@ export function createCarModel(vehicle: Pick<VehicleState, 'type' | 'colour' | '
       lights?.blue.dispose();
     },
     update(previous, current, alpha, time, siren = false) {
+      shedTexturedBody();
       if (lights) {
         const phase = siren && Math.floor(time * 6) % 2 === 0;
         lights.red.emissiveIntensity = siren && phase ? 2.2 : 0;

@@ -3,7 +3,9 @@
  * side (default 1024) and re-encoded as JPEG, and vertex data the game does not use (tangents) is
  * dropped. Geometry, skeleton and animation are untouched.
  *
- *   pnpm tsx scripts/shrink-model.ts in.glb out.glb [--size 1024] [--quality 82]
+ *   pnpm tsx scripts/shrink-model.ts in.glb out.glb [--size 1024] [--quality 82] [--drop-orm]
+ *
+ * `--drop-orm` also removes the metallic-roughness map (the game sets its own finish) and the picture behind it.
  *
  * Needs ffmpeg on the PATH (it does the resizing).
  */
@@ -17,9 +19,10 @@ const flag = (name: string, fallback: number): number => {
   const at = args.indexOf(name);
   return at >= 0 ? Number(args[at + 1]) : fallback;
 };
-const [input, output] = args.filter((arg, i) => !arg.startsWith('--') && !args[i - 1]?.startsWith('--'));
+const [input, output] = args.filter((arg, i) => !arg.startsWith('--') && !(args[i - 1]?.startsWith('--') && args[i - 1] !== '--drop-orm'));
 if (!input || !output) throw new Error('Usage: pnpm tsx scripts/shrink-model.ts in.glb out.glb [--size 1024] [--quality 82]');
 const size = flag('--size', 1024);
+const dropOrm = args.includes('--drop-orm');
 // ffmpeg's JPEG scale runs 2 (best) to 31; map a 1 to 100 quality onto it.
 const quality = Math.round(2 + ((100 - flag('--quality', 82)) / 100) * 29);
 
@@ -35,6 +38,8 @@ interface Gltf {
   bufferViews: View[];
   accessors: { bufferView?: number }[];
   images?: { bufferView?: number; mimeType?: string }[];
+  textures?: { source?: number }[];
+  materials?: { pbrMetallicRoughness?: { metallicRoughnessTexture?: { index: number }; baseColorTexture?: { index: number } }; normalTexture?: { index: number } }[];
   meshes?: { primitives: { attributes: Record<string, number> }[] }[];
 }
 
@@ -54,6 +59,33 @@ for (const mesh of gltf.meshes ?? []) {
     delete primitive.attributes['TANGENT'];
     // Only a view no other accessor shares can go.
     if (view !== undefined && gltf.accessors.filter((accessor) => accessor.bufferView === view).length === 1) unused.add(view);
+  }
+}
+
+/** Drop the metallic-roughness picture: its texture, its image, and the references that shift. */
+if (dropOrm) {
+  const orm = new Set<number>();
+  for (const material of gltf.materials ?? []) {
+    const index = material.pbrMetallicRoughness?.metallicRoughnessTexture?.index;
+    if (index !== undefined) orm.add(index);
+    delete material.pbrMetallicRoughness?.metallicRoughnessTexture;
+  }
+  const textures = gltf.textures ?? [];
+  const images = gltf.images ?? [];
+  const goneImages = new Set([...orm].map((texture) => textures[texture]?.source).filter((source): source is number => source !== undefined));
+  for (const image of goneImages) {
+    const view = images[image]?.bufferView;
+    if (view !== undefined) unused.add(view);
+  }
+  const textureMap = new Map<number, number>();
+  const imageMap = new Map<number, number>();
+  gltf.images = images.filter((_, index) => (goneImages.has(index) ? false : (imageMap.set(index, imageMap.size), true)));
+  gltf.textures = textures.filter((_, index) => (orm.has(index) ? false : (textureMap.set(index, textureMap.size), true)));
+  for (const texture of gltf.textures) if (texture.source !== undefined) texture.source = imageMap.get(texture.source) ?? texture.source;
+  for (const material of gltf.materials ?? []) {
+    const base = material.pbrMetallicRoughness?.baseColorTexture;
+    if (base) base.index = textureMap.get(base.index) ?? base.index;
+    if (material.normalTexture) material.normalTexture.index = textureMap.get(material.normalTexture.index) ?? material.normalTexture.index;
   }
 }
 

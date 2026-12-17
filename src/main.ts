@@ -348,6 +348,8 @@ interface NightOptions {
 
 /** The car bodies are some 4 MB between them: those that have arrived by now are used, the rest stay code-built. */
 const MODELS_TIMEOUT_MS = 4000;
+/** How long after the page opens the models start downloading, if no Night has asked for them yet. */
+const MODELS_START_DELAY_MS = 1500;
 /** The people are some 8 MB between them: whoever has arrived by now is used, the rest stay code-built. */
 const PEOPLE_TIMEOUT_MS = 6000;
 let models: Promise<ModelSource> | null = null;
@@ -395,8 +397,9 @@ function generatedModels(): Promise<ModelSource> {
   models = Promise.all([vehicles, people]).then(([source, dress]) => dress(source));
   return models;
 }
-// Start fetching while the title screen is up, unless this visit will not draw them.
-void readModels(settings.quality);
+// Start fetching once the title screen has settled (a machine that is slow to draw it should not
+// also be busy decoding pictures), unless this visit will not draw them. Starting a Night does it too.
+window.setTimeout(() => void readModels(settings.quality), MODELS_START_DELAY_MS);
 
 async function playNight({ save, seed, spawn, persist, startingHeat }: NightOptions): Promise<void> {
   const canvas = element<HTMLCanvasElement>('#game');
